@@ -46,6 +46,9 @@ add_library(fldigi_core STATIC ${CORE} ${TINICONV}
   engine.cpp picture_modems.cpp waterfall.cpp wefax_pic.cpp platform_stubs.cpp
   kgstv/image_codec.cpp kgstv/modem.cpp kgstv/protocol.cpp
   sstv/sstv_codec.cpp third_party/mmsstv/fir.cpp third_party/mmsstv/sstv.cpp)
+if(NOT FLDIGI_PLAIN_MEMORY) # ON to look for unset variables with Valgrind
+  target_sources(fldigi_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/zeroed_memory.cpp)
+endif()
 target_compile_features(fldigi_core PUBLIC cxx_std_14)
 target_compile_definitions(fldigi_core PUBLIC FLDIGI_HEADLESS NDEBUG PKGDATADIR="")
 # headless/include must come first: it shadows a few desktop headers

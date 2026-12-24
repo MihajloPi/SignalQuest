@@ -64,7 +64,8 @@ Made in December 2026 for SignalQuest:
   `#ifdef FLDIGI_HEADLESS` in `cw.cxx`, `feld.cxx`, `fmt.cxx`, `fsq.cxx`,
   `globals.cxx`, `ifkp.cxx`, `mfsk.cxx`, `rsid.cxx`, `thor.cxx`, `fl_digi.h`,
   `globals.h`, `logbook.h`, `qrunner.h` and `waterfall.h`. `scamp_protocol.h`
-  includes `stdint.h`.
+  includes `stdint.h`. A read beyond the end of a buffer, used by Olivia and
+  Contestia, is corrected in `pj_mfsk.h`.
 - **MMSSTV**: only the modem and its filters are included, without the Windows
   interface, repeater, scopes and notch filters. Memory is set to zero at the
   start and released correctly. The files are reformatted.

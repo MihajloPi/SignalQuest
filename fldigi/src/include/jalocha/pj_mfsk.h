@@ -2334,6 +2334,10 @@ private:
 				if (Dist < 0) Dist += BlockPhases;
 
 				if (Dist == (int)(BlockPhases / 2)) {
+					// SignalQuest: after the last row, the loop above leaves
+					// the pointer behind the end of the buffer.
+					if (BlockPhase + 1 >= BlockPhases)
+						NoiseEnergyPtr = SyncNoiseEnergy.AbsPtr(0);
 					Type BestNoise = sqrt( NoiseEnergyPtr->Output);
 					if (BestNoise == 0) SyncSNR = 0;
 					else SyncSNR = SyncBestSignal / BestNoise;

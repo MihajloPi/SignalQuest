@@ -51,6 +51,10 @@ Programs for experiments, in `build/engine`:
     sstv_test --file in.f32 out.ppm decode 11025 Hz float samples
     radiogram_test --receive MODE in.f32 8000 prefix
 
+To search for memory errors, build with `-DCMAKE_BUILD_TYPE=Debug
+-DFLDIGI_PLAIN_MEMORY=ON` and run `valgrind loopback 99`. Without that option
+`zeroed_memory.cpp` hides members that a modem forgot to set.
+
 To run one on a phone, build with the NDK's toolchain file and copy it to
 `/data/local/tmp`.
 

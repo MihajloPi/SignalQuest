@@ -31,12 +31,12 @@ typedef struct {
   int32_t saved_seq; /* changes when a picture is complete */
   int32_t saved_width;
   int32_t saved_height;
-  int32_t cw_rx_wpm;    /* 0 while not certain */
-  int32_t tx_percent;   /* of the picture being sent */
-  int32_t saved_source; /* 0 the chosen mode, 1 SSTV, 2 KG-STV */
+  int32_t cw_rx_wpm;     /* 0 while not certain */
+  int32_t tx_percent;    /* of the picture being sent */
+  int32_t saved_source;  /* 0 the chosen mode, 1 SSTV, 2 KG-STV */
   int32_t picture_count; /* changes when a new picture begins */
-  double snr;           /* dB in 2500 Hz; -100 while there is no signal */
-  double tx_scan;       /* part of the picture rows sent, or -1 */
+  double snr;            /* dB in 2500 Hz; -100 while there is no signal */
+  double tx_scan;        /* part of the picture rows sent, or -1 */
 } FdStatus;
 
 int32_t FdModeCount(void);
