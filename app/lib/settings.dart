@@ -1,0 +1,302 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'ascii.dart';
+import 'controller.dart';
+import 'file_modes.dart';
+import 'macros.dart';
+import 'macros_page.dart';
+import 'picture_gallery.dart';
+import 'platform.dart';
+import 'station_form.dart';
+import 'weather.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.controller});
+  final Controller controller;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  Controller get c => widget.controller;
+
+  Widget _switch(String title, String subtitle, String option) =>
+      SwitchListTile(
+        title: Text(title),
+        subtitle: Text(subtitle),
+        value: c.options[option] != 0,
+        onChanged: (v) => c.setOption(option, v ? 1 : 0),
+      );
+
+  Widget _slider(
+    String title,
+    String option,
+    double min,
+    double max,
+    String unit, {
+    void Function(double)? onChanged,
+  }) {
+    final v = c.options[option]!.clamp(min, max).toDouble();
+    return ListTile(
+      title: Text('$title: ${v.round()}$unit'),
+      subtitle: Slider(
+        value: v,
+        min: min,
+        max: max,
+        divisions: (max - min).round(),
+        onChanged: (v) => onChanged == null
+            ? c.setOption(option, v.roundToDouble())
+            : onChanged(v.roundToDouble()),
+      ),
+    );
+  }
+
+  Widget _choice(String title, String option, List<String> labels) => ListTile(
+    title: Text(title),
+    trailing: DropdownButton<int>(
+      value: c.options[option]!.toInt(),
+      items: [
+        for (final (i, label) in labels.indexed)
+          DropdownMenuItem(value: i, child: Text(label)),
+      ],
+      onChanged: (v) => c.setOption(option, v!.toDouble()),
+    ),
+  );
+
+  Widget _audioPort(String title, {required bool input}) {
+    final port = input ? c.inputPort : c.outputPort;
+    final device = c.audioDevice(input: input);
+    String label(AudioPort p) => p == AudioPort.phone
+        ? (input ? 'Phone microphone' : 'Phone speaker')
+        : p.label;
+    return ListTile(
+      title: Text(title),
+      subtitle: Text(
+        device == null
+            ? (port == AudioPort.auto ? 'Chosen by Android' : 'Not connected')
+            : 'Using ${device.name}',
+      ),
+      trailing: DropdownButton<AudioPort>(
+        key: Key(input ? 'audio_in' : 'audio_out'),
+        value: port,
+        items: [
+          for (final p in AudioPort.values)
+            DropdownMenuItem(value: p, child: Text(label(p))),
+        ],
+        onChanged: (p) => c.setAudioPort(p!, input: input),
+      ),
+    );
+  }
+
+  static const _pictureQualities = [
+    (7.0, 'Fine, slow'),
+    (10.0, 'Normal'),
+    (15.0, 'Coarse, fast'),
+  ];
+
+  Future<void> _testWeather() async {
+    String text;
+    try {
+      text = await c.weather();
+    } on WeatherException catch (e) {
+      text = e.message;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  List<Widget> _weather() => [
+    _heading('Weather'),
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: TextFormField(
+        key: const Key('weather_key'),
+        initialValue: c.weatherKey,
+        onChanged: c.setWeatherKey,
+        autocorrect: false,
+        enableSuggestions: false,
+        inputFormatters: const [AsciiFormatter()],
+        decoration: const InputDecoration(
+          labelText: 'OpenWeatherMap API key',
+          helperText:
+              'Free from openweathermap.org. The macro tag <WX> sends the '
+              'weather at your locator.',
+          helperMaxLines: 2,
+          border: OutlineInputBorder(),
+        ),
+      ),
+    ),
+    ListTile(
+      leading: const Icon(Icons.wb_sunny_outlined),
+      title: const Text('Show the weather now'),
+      onTap: _testWeather,
+    ),
+  ];
+
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Text(
+      text,
+      style: TextStyle(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Settings')),
+    body: ListenableBuilder(
+      listenable: c,
+      builder: (context, _) => ListView(
+        children: [
+          _heading('Station'),
+          StationForm(
+            controller: c,
+            values: c.station,
+            onChanged: c.setStation,
+          ),
+          ListTile(
+            title: const Text('Send QTH as'),
+            subtitle: const Text('When a macro sends your QTH'),
+            trailing: DropdownButton<QthStyle>(
+              key: const Key('qth_style'),
+              value: c.qthStyle,
+              items: [
+                for (final style in QthStyle.values)
+                  DropdownMenuItem(value: style, child: Text(style.label)),
+              ],
+              onChanged: (style) => c.setQthStyle(style!),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.smart_button_outlined),
+            title: const Text('Macros'),
+            subtitle: const Text('Add and edit your own text buttons'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MacrosPage(controller: c),
+              ),
+            ),
+          ),
+          ..._weather(),
+          _heading('Audio'),
+          _audioPort('Audio input', input: true),
+          _audioPort('Audio output', input: false),
+          _heading('Receive'),
+          _switch(
+            'Squelch',
+            'Only show text when the signal is good enough',
+            'squelch_on',
+          ),
+          _slider('Squelch level', 'squelch', 0, 100, ''),
+          _switch('AFC', 'Follow a drifting signal', 'afc'),
+          _switch('Reverse', 'Swap mark and space, or sidebands', 'reverse'),
+          SwitchListTile(
+            key: const Key('background'),
+            title: const Text('Receive in the background'),
+            subtitle: const Text(
+              'Keeps using the microphone when the app is not on the screen, '
+              'and saves received pictures. Only the chosen mode is received, '
+              'or any that Auto recognizes.',
+            ),
+            value: c.background,
+            onChanged: c.setBackground,
+          ),
+          _switch(
+            'Detect RSID',
+            'Change mode and frequency when a station identifies its mode. '
+                'In the background only with Auto.',
+            'rsid_rx',
+          ),
+          _heading('Transmit'),
+          _slider('Transmit level', 'tx_level', -30, 0, ' dB'),
+          _slider('CW speed', 'cw_wpm', 5, 60, ' WPM', onChanged: c.setCwSpeed),
+          SwitchListTile(
+            title: const Text('Match CW speed'),
+            subtitle: const Text('Send at the speed of the other station'),
+            value: c.options['cw_match'] != 0,
+            onChanged: c.setCwMatch,
+          ),
+          _switch(
+            'Send RSID',
+            'Identify the mode at the start of each transmission',
+            'rsid_tx',
+          ),
+          ListTile(
+            title: const Text('KG-STV picture quality'),
+            trailing: DropdownButton<double>(
+              value: c.options['kgstv_scale'],
+              items: [
+                for (final (value, label) in _pictureQualities)
+                  DropdownMenuItem(value: value, child: Text(label)),
+              ],
+              onChanged: (v) => c.setOption('kgstv_scale', v!),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Received and sent pictures'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PicturesPage(controller: c),
+              ),
+            ),
+          ),
+          _heading('RTTY custom'),
+          _choice('Speed', 'rtty_baud', [
+            for (final baud in rttyBauds) '$baud baud',
+          ]),
+          _choice('Shift', 'rtty_shift', const [
+            '23 Hz',
+            '85 Hz',
+            '160 Hz',
+            '170 Hz',
+            '182 Hz',
+            '200 Hz',
+            '240 Hz',
+            '350 Hz',
+            '425 Hz',
+            '850 Hz',
+          ]),
+          _choice('Characters', 'rtty_bits', const [
+            '5 bits (Baudot)',
+            '7 bits (ASCII)',
+            '8 bits (ASCII)',
+          ]),
+          ListTile(
+            leading: Image.asset('assets/brand/logo.png', width: 48),
+            title: const Text('SignalQuest'),
+            subtitle: const Text(
+              'Based on fldigi by Dave Freese, W1HKJ, and others. '
+              'Free software under the GNU GPL, version 3 or later. '
+              'Tap for all licences.',
+            ),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'SignalQuest',
+              applicationIcon: Image.asset('assets/brand/logo.png', width: 96),
+              applicationLegalese:
+                  'Comes with ABSOLUTELY NO WARRANTY. You may pass it on under '
+                  'the terms of the GNU GPL, version 3 or later.',
+            ),
+          ),
+          const ListTile(
+            title: Text(
+              'City names: GeoNames.org, CC BY 4.0. Map: Natural Earth. SSTV: MMSSTV by Makoto '
+              'Mori, JE3HHT. KG-STV: Open KG-STV.',
+            ),
+          ),
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text(
+              'Audio goes to the current Android output. Use the VOX of '
+              'the radio or interface to key the transmitter.',
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -1,0 +1,418 @@
+#include "mobile_api.h"
+
+#include <config.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <thread>
+
+#include "android_audio.h"
+#include "configuration.h"
+#include "fl_digi.h"
+#include "headless/engine.h"
+#include "monitor.h"
+#include "picture_modems.h"
+#include "snr_meter.h"
+#include "status.h"
+#include "trx.h"
+#include "wefax.h"
+
+#define API extern "C" __attribute__((visibility("default")))
+
+namespace {
+
+struct Run {
+  int kind;
+  std::string text;
+};
+const size_t kMaxText = 256 * 1024;
+
+struct Store : headless::Listener {
+  std::mutex m;
+  FdStatus st;
+  std::deque<Run> text;
+  size_t text_bytes = 0;
+  std::vector<uint8_t> wf =
+      std::vector<uint8_t>(FD_WF_WIDTH * FD_WF_HEIGHT * 4);
+  int wf_top = 0;  // ring buffer row holding the newest line
+  double floor_db = -60;
+  double tx_top_db = -100;
+  std::vector<uint8_t> raster;
+  int raster_height = 0;
+  std::vector<uint8_t> picture, saved;  // RGB
+
+  Store() {
+    memset(&st, 0, sizeof(st));
+    st.output_ok = 1;
+    st.tx_scan = -1;
+    for (size_t i = 3; i < wf.size(); i += 4) wf[i] = 255;
+  }
+
+  void Add(int kind, const std::string &s) {
+    std::lock_guard<std::mutex> l(m);
+    if (!text.empty() && text.back().kind == kind && kind < 4 &&
+        text.back().text.size() < 1024)
+      text.back().text += s;
+    else
+      text.push_back(Run{kind, s});
+    text_bytes += s.size();
+    while (text_bytes > kMaxText) {
+      text_bytes -= text.front().text.size();
+      text.pop_front();
+    }
+  }
+  void OnText(headless::Text k, const std::string &s) {
+    Add((int)k, s);
+    if ((k == headless::Text::kRx || k == headless::Text::kTx) &&
+        monitor.enabled())
+      monitor.AddText(k == headless::Text::kRx ? 'r' : 't', s);
+  }
+  // Engine thread only.
+  Monitor monitor;
+  int monitored_seq = 0;
+  void UpdateMonitor() {
+    if (!monitor.enabled()) return;
+    monitor.FlushText();
+    const char *name = "";
+    for (const auto &mode : headless::Modes())
+      if (mode.id == st.mode) name = mode.name;
+    monitor.Status(st.state, st.frequency, st.snr, name);
+    if (st.picture_seq != monitored_seq) {
+      monitored_seq = st.picture_seq;
+      monitor.Picture(st.picture_count, st.picture_width, st.picture_height,
+                      picture, false);
+    }
+  }
+  void OnStatus(const std::string &s) {
+    if (!s.empty()) Add(4, s);
+  }
+  void OnMode(int v) {
+    std::lock_guard<std::mutex> l(m);
+    st.mode = v;
+    raster.clear();
+  }
+  void OnFrequency(double f) {
+    std::lock_guard<std::mutex> l(m);
+    st.frequency = f;
+  }
+  void OnBandwidth(int b) {
+    std::lock_guard<std::mutex> l(m);
+    st.bandwidth = b;
+  }
+  void OnMetric(double v) {
+    std::lock_guard<std::mutex> l(m);
+    st.metric = v;
+  }
+  void OnCwSpeed(int w) {
+    std::lock_guard<std::mutex> l(m);
+    st.cw_rx_wpm = w;
+  }
+  void OnState(headless::State s) {
+    std::lock_guard<std::mutex> l(m);
+    st.state = (int)s;
+    st.tx_scan = -1;
+    if (s != headless::State::kReceiving) {
+      st.metric = st.peak = 0;
+      st.snr = SnrMeter::kNoSignal;
+    }
+  }
+
+  void OnSnr(double snr) {
+    std::lock_guard<std::mutex> l(m);
+    st.snr = snr;
+  }
+
+  void OnSpectrum(const std::vector<double> &pwr, double peak) {
+    static float db[FD_WF_WIDTH], sorted[FD_WF_WIDTH];
+    const int step = pwr.size() / FD_WF_WIDTH;
+    for (int x = 0; x < FD_WF_WIDTH; x++) {
+      double p = 1e-14;
+      for (int i = 0; i < step; i++) p = std::max(p, pwr[x * step + i]);
+      db[x] = 10 * log10(p);
+    }
+    std::lock_guard<std::mutex> l(m);
+    double bottom;
+    if (st.state >= (int)headless::State::kTransmitting) {
+      // The own signal has no noise; show the range below its strongest part.
+      tx_top_db = std::max<double>(*std::max_element(db, db + FD_WF_WIDTH),
+                                   tx_top_db - 0.2);
+      bottom = tx_top_db - 40;
+    } else {
+      // Follow the noise floor so that the display suits any input level
+      std::copy(db, db + FD_WF_WIDTH, sorted);
+      std::nth_element(sorted, sorted + FD_WF_WIDTH / 2, sorted + FD_WF_WIDTH);
+      floor_db += 0.05 * (sorted[FD_WF_WIDTH / 2] - floor_db);
+      bottom = floor_db;
+      tx_top_db = -100;
+    }
+
+    wf_top = (wf_top + FD_WF_HEIGHT - 1) % FD_WF_HEIGHT;
+    uint8_t *p = &wf[wf_top * FD_WF_WIDTH * 4];
+    for (int x = 0; x < FD_WF_WIDTH; x++, p += 4)
+      Colour((db[x] - bottom + 3) / 45, p);
+    st.peak = peak;
+    st.waterfall_seq++;
+    UpdateMonitor();
+  }
+  static void Colour(double v, uint8_t *p) {
+    static const uint8_t map[][3] = {{0, 0, 24},    {0, 32, 110},
+                                     {0, 130, 190}, {240, 220, 60},
+                                     {255, 90, 20}, {255, 255, 255}};
+    v = std::min(0.9999, std::max(0.0, v)) * 5;
+    const int i = (int)v;
+    for (int c = 0; c < 3; c++)
+      p[c] = map[i][c] + (v - i) * (map[i + 1][c] - map[i][c]);
+  }
+
+  void OnRaster(const int *d, int len) {
+    std::lock_guard<std::mutex> l(m);
+    if (len != raster_height) {
+      raster.clear();
+      raster_height = len;
+    }
+    if (raster.size() > (size_t)len * 4000) raster.clear();
+    for (int i = 0; i < len; i++)
+      raster.push_back(std::min(255, std::max(0, d[i])));
+    st.raster_seq++;
+  }
+  void OnImageBegin(int w, int h) {
+    std::lock_guard<std::mutex> l(m);
+    st.picture_count++;
+    st.picture_width = w;
+    st.picture_height = h;
+    picture.assign((size_t)w * h * 3, 0);
+    st.picture_seq++;
+  }
+  void OnImageResize(int h) {
+    std::lock_guard<std::mutex> l(m);
+    st.picture_height = h;
+    picture.resize((size_t)st.picture_width * h * 3, 0);
+    st.picture_seq++;
+  }
+  void OnImageByte(int pos, unsigned char v) {
+    std::lock_guard<std::mutex> l(m);
+    if (pos < 0 || (size_t)pos >= picture.size()) return;
+    picture[pos] = v;
+    if (pos % (st.picture_width * 3) == 0) st.picture_seq++;
+  }
+  void OnImageBlock(int pos, const unsigned char *data, int size) {
+    std::lock_guard<std::mutex> l(m);
+    if (pos < 0 || (size_t)(pos + size) > picture.size()) return;
+    memcpy(&picture[pos], data, size);
+    st.picture_seq++;
+  }
+  void OnTransmitProgress(double part, double scan) {
+    std::lock_guard<std::mutex> l(m);
+    st.tx_percent = (int)(100 * part);
+    st.tx_scan = scan;
+  }
+  void OnImageDone(headless::ImageSource source) {
+    std::lock_guard<std::mutex> l(m);
+    saved = picture;
+    st.saved_width = st.picture_width;
+    st.saved_height = st.picture_height;
+    st.saved_source = (int)source;
+    st.saved_seq++;
+    if (monitor.enabled())
+      monitor.Picture(st.picture_count, st.picture_width, st.picture_height,
+                      picture, true);
+  }
+};
+
+Store store;
+AndroidAudio *audio = 0;
+std::thread engine;
+
+}  // namespace
+
+API int32_t FdModeCount(void) { return headless::Modes().size(); }
+API int32_t FdModeId(int32_t i) { return headless::Modes().at(i).id; }
+API const char *FdModeName(int32_t i) { return headless::Modes().at(i).name; }
+API const char *FdModeGroup(int32_t i) { return headless::Modes().at(i).group; }
+
+API int32_t FdModeCanTransmit(int32_t i) {
+  return headless::Modes().at(i).can_transmit;
+}
+API const char *FdModeAdif(int32_t i) {
+  return mode_info[headless::Modes().at(i).id % headless::kVariantStep]
+      .export_mode;
+}
+API const char *FdModeAdifSubmode(int32_t i) {
+  return mode_info[headless::Modes().at(i).id % headless::kVariantStep]
+      .export_submode;
+}
+
+API void FdStart(int32_t input_device, int32_t output_device) {
+  if (engine.joinable()) return;
+  if (!audio) audio = new AndroidAudio;
+  audio->input_device = input_device;
+  audio->output_device = output_device;
+  headless::SetAudio(audio);
+  headless::SetListener(&store);
+  engine = std::thread([] {
+    headless::Run();
+    audio->Close();
+  });
+}
+
+API void FdStop(void) {
+  if (!engine.joinable()) return;
+  headless::Post(
+      [] { headless::Quit(); });  // queued, so it cannot precede run()
+  engine.join();
+}
+
+API void FdSetAudioDevices(int32_t input, int32_t output) {
+  if (!audio) return;
+  audio->input_device = input;
+  audio->output_device = output;
+}
+API void FdSetMode(int32_t mode) { headless::SetMode(mode); }
+API void FdSetFrequency(double hz) { headless::SetFrequency(hz); }
+API void FdTransmit(const char *s, int32_t end) { headless::Transmit(s, end); }
+API void FdSetCallsign(const char *s) {
+  const std::string call(s);
+  headless::Post([=] { progdefaults.myCall = call; });
+}
+API void FdFax(int32_t on) {
+  headless::Post([=] {
+    if (!active_modem) return;
+    const trx_mode m = active_modem->get_mode();
+    if (m != MODE_WEFAX_576 && m != MODE_WEFAX_288) return;
+    wefax *w = static_cast<wefax *>(active_modem);
+    w->end_reception();
+    if (on) {
+      w->skip_apt();
+      w->skip_phasing(true);
+    }
+  });
+}
+API int32_t FdPictureSize(int32_t mode, int32_t *width, int32_t *height) {
+  return headless::PictureSize(mode, width, height);
+}
+static std::vector<uint8_t> Rgb(const uint8_t *rgba, int32_t size) {
+  std::vector<uint8_t> rgb;
+  rgb.reserve(size / 4 * 3);
+  for (int32_t i = 0; i + 3 < size; i += 4) {
+    rgb.insert(rgb.end(), rgba + i, rgba + i + 3);
+  }
+  return rgb;
+}
+API void FdTransmitPicture(const uint8_t *rgba, int32_t size) {
+  headless::TransmitPicture(Rgb(rgba, size));
+}
+static std::vector<headless::RadiogramPicture> radiogram_pictures;
+API void FdAddPicture(const uint8_t *rgba, int32_t width, int32_t height,
+                      int32_t color, int32_t samples_per_byte) {
+  radiogram_pictures.push_back({width, height, color != 0, samples_per_byte,
+                                Rgb(rgba, width * height * 4)});
+}
+API void FdTransmitRadiogram(const char *s) {
+  headless::TransmitRadiogram(s, std::move(radiogram_pictures));
+  radiogram_pictures.clear();
+}
+API void FdTune(void) { headless::Tune(); }
+API void FdReceive(int32_t immediate) { headless::Receive(immediate); }
+
+API int32_t FdSetOption(const char *name, double v) {
+  const std::string n(name);
+  std::function<void()> f;
+  if (n == "auto_mode")
+    f = [=] { headless::WatchPictures(v != 0); };
+  else if (n == "squelch_on")
+    f = [=] { progStatus.sqlonoff = v != 0; };
+  else if (n == "squelch")
+    f = [=] { progStatus.sldrSquelchValue = v; };
+  else if (n == "afc")
+    f = [=] { progStatus.afconoff = v != 0; };
+  else if (n == "tx_level")
+    f = [=] { progStatus.txlevel = std::min(0.0, v); };
+  else if (n == "rsid_rx")
+    f = [=] { progdefaults.rsid = v != 0; };
+  else if (n == "rsid_tx")
+    f = [=] { progdefaults.TransmitRSid = v != 0; };
+  else if (n == "cw_wpm")
+    f = [=] { progdefaults.CWspeed = std::min(100.0, std::max(5.0, v)); };
+  else if (n == "kgstv_scale")
+    f = [=] { headless::KgstvModem::SetScale((int)v); };
+  else if (n == "rtty_baud" || n == "rtty_shift" || n == "rtty_bits") {
+    static int r[3] = {1, 3, 0};
+    r[n == "rtty_baud" ? 0 : n == "rtty_shift" ? 1 : 2] = (int)v;
+    headless::SetCustomRtty(r[0], r[1], r[2]);
+    return 1;
+  } else if (n == "reverse")
+    f = [=] {
+      wf->Reverse(v != 0);
+      if (active_modem) active_modem->set_reverse(v != 0);
+    };
+  else
+    return 0;
+  headless::Post(f);
+  return 1;
+}
+
+API void FdGetStatus(FdStatus *out) {
+  std::lock_guard<std::mutex> l(store.m);
+  *out = store.st;
+  out->input_ok = audio && audio->input_ok;
+  out->output_ok = !audio || audio->output_ok;
+}
+
+API int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind) {
+  std::lock_guard<std::mutex> l(store.m);
+  if (store.text.empty()) return 0;
+  Run &r = store.text.front();
+  *kind = r.kind;
+  size_t n = std::min<size_t>(size, r.text.size());
+  while (n > 0 && n < r.text.size() &&
+         ((unsigned char)r.text[n] & 0xC0) == 0x80)
+    n--;
+  memcpy(buf, r.text.data(), n);
+  store.text_bytes -= n;
+  if (n == r.text.size())
+    store.text.pop_front();
+  else
+    r.text.erase(0, n);
+  return n;
+}
+
+API void FdGetWaterfall(uint8_t *rgba) {
+  std::lock_guard<std::mutex> l(store.m);
+  const size_t split = store.wf_top * FD_WF_WIDTH * 4;
+  memcpy(rgba, &store.wf[split], store.wf.size() - split);
+  memcpy(rgba + store.wf.size() - split, &store.wf[0], split);
+}
+
+API int32_t FdReadRaster(uint8_t *buf, int32_t size, int32_t *height) {
+  std::lock_guard<std::mutex> l(store.m);
+  *height = store.raster_height;
+  if (!store.raster_height) return 0;
+  const size_t n =
+      std::min<size_t>(size, store.raster.size()) / store.raster_height;
+  const size_t bytes = n * store.raster_height;
+  memcpy(buf, store.raster.data(), bytes);
+  store.raster.erase(store.raster.begin(), store.raster.begin() + bytes);
+  return n;
+}
+
+static void CopyRgba(const std::vector<uint8_t> &rgb, uint8_t *rgba,
+                     int32_t size) {
+  const size_t n = std::min<size_t>(size / 4, rgb.size() / 3);
+  for (size_t i = 0; i < n; i++) {
+    memcpy(rgba + 4 * i, &rgb[3 * i], 3);
+    rgba[4 * i + 3] = 255;
+  }
+}
+
+API void FdGetPicture(uint8_t *rgba, int32_t size) {
+  std::lock_guard<std::mutex> l(store.m);
+  CopyRgba(store.picture, rgba, size);
+}
+
+API void FdGetSavedPicture(uint8_t *rgba, int32_t size) {
+  std::lock_guard<std::mutex> l(store.m);
+  CopyRgba(store.saved, rgba, size);
+}

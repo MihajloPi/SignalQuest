@@ -1,0 +1,24 @@
+# Naming of the Google C++ Style Guide. Names that desktop fldigi defines are
+# excluded: its modems call them.
+Checks: '-*,readability-identifier-naming'
+CheckOptions:
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.EnumConstantPrefix: k
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: 'Bandwidth|Carrier|Fl_Widget|Pwr|QRUNNER_DROP|REQ|REQ_FLUSH|Reverse|USB|activate|activate_ifkp_image_item|activate_mfsk_image_item|activate_thor_image_item|activate_wefax_image_item|add_timeout|add_to_heard_list|addstr|age_heard_list|awake|bind|callback_set_metric|carrier|clear|close_fsqMonitor|column_widths|createRxViewer|createTxViewer|deactivate|display_fsq_mon_text|display_fsq_rx_text|enableSELCAL|fft|flrig_cwio_send_text|flrig_fskio_send_text|flrig_get_baud|flrig_get_idles|flrig_get_stopbits|flush|format__|fsq_clear_rximage|fsq_clear_tximage|fsq_enableshift|fsq_que_clear|fsq_showRxViewer|fsq_updateRxPic|fsq_updateTxPic|fsq_xmt|fsqpic_TxGetPixel|get_secondary_char|get_tx_char|heard_list|hide|if|ifkp_clear_avatar|ifkp_clear_rximage|ifkp_clear_tximage|ifkp_deleteRxViewer|ifkp_deleteTxViewer|ifkp_enableshift|ifkp_get_avatar_pixel|ifkp_showRxViewer|ifkp_updateRxPic|ifkp_updateTxPic|ifkp_update_avatar|ifkppic_TxGetPixel|image|image_begin|image_byte|init_modem|init_modem_squelch|int|label|loadBrowser|load_image|lock|m_ifkp_send_avatar|m_thor_send_avatar|nextChar|note_qrg|off|peak|pic_TxSendColor|pic_TxSendGrey|picture|powerDensity|powerDensityMaximum|process|processFFT|put_Bandwidth|put_MODEstatus|put_Status1|put_Status2|put_cwRcvWPM|put_echo_char|put_freq|put_rx_char|put_rx_data|put_sec_char|put_status|redraw|redraw_marker|remove_timeout|repeat_timeout|reset|rfcarrier|rsid_eot_squelch|secs|send_avatar|send_image|set_CWwpm|set_contestia_tab_widgets|set_dominoex_tab_widgets|set_olivia_tab_widgets|set_phase|set_rtty|set_rtty_tab_widgets|set_scope|set_scope_clear_axis|set_scope_mode|set_scope_xaxis_1|set_scope_xaxis_2|set_video|set_zdata|setpicture_link|show|showRxViewer|spectrum|start_deadman|start_tx|stop_deadman|switch|text|thor_clear_avatar|thor_enableshift|thor_send_avatar|thor_send_image|thor_showRxViewer|thor_updateRxPic|thor_update_avatar|toggleRSID|unlock|updateRxPic|updateTxPic|use|value|visible|void|waterfall|writeLog|write_fsq_que|zdate|zmsec|zshowtime|ztime'
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.ClassConstantCase: CamelCase
+  readability-identifier-naming.ClassConstantPrefix: k
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.GlobalVariableCase: aNy_CasE
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.PrivateMemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.MethodIgnoredRegexp: 'Read|quality|progress|has_payload|ok|at_end|receiving|analytic|soft|Open|Close|Abort|flush|must_close|resample_write|Write|Write_stereo'

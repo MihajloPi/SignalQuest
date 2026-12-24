@@ -1,0 +1,1339 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:fldigi_mobile/ascii.dart';
+import 'package:fldigi_mobile/controller.dart';
+import 'package:fldigi_mobile/engine.dart';
+import 'package:fldigi_mobile/home.dart';
+import 'package:fldigi_mobile/licenses.dart';
+import 'package:fldigi_mobile/logbook.dart';
+import 'package:fldigi_mobile/weather.dart';
+import 'package:fldigi_mobile/positioning.dart';
+import 'package:fldigi_mobile/mode_picker.dart';
+import 'package:fldigi_mobile/locator.dart';
+import 'package:fldigi_mobile/files_page.dart';
+import 'package:fldigi_mobile/macros.dart';
+import 'package:fldigi_mobile/main.dart';
+import 'package:fldigi_mobile/picture_composer.dart';
+import 'package:fldigi_mobile/picture_store.dart';
+import 'package:fldigi_mobile/picture_view.dart';
+import 'package:fldigi_mobile/waterfall.dart';
+import 'package:fldigi_mobile/platform.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeEngine implements Engine {
+  final calls = <String>[];
+  final text = <TextRun>[];
+  var next = const StatusSnapshot(
+    state: EngineState.receiving,
+    mode: 1,
+    bandwidth: 31,
+    inputOk: true,
+  );
+
+  @override
+  final modes = const [
+    Mode(1, 'BPSK-31', 'PSK', adif: 'PSK', adifSubmode: 'PSK31'),
+    Mode(2, 'BPSK-63', 'PSK'),
+    Mode(3, 'RTTY', 'RTTY'),
+    Mode(4, 'WEFAX-IOC576', 'WEFAX', canTransmit: false),
+    Mode(6, 'CW', 'CW', adif: 'CW'),
+    Mode(7, 'Martin 1', 'SSTV'),
+    Mode(8, 'MSK', 'KG-STV'),
+    Mode(10, 'MFSK-32', 'MFSK'),
+    Mode(5, 'Freq Analysis', 'Measurement', canTransmit: false),
+    Mode(9, 'NULL', 'Waterfall only', canTransmit: false),
+  ];
+  @override
+  void start(int input, int output) => calls
+    ..add('start')
+    ..add('audio $input $output');
+  @override
+  void stop() => calls.add('stop');
+  @override
+  void setAudioDevices(int input, int output) =>
+      calls.add('audio $input $output');
+  @override
+  void setMode(int id) => calls.add('mode $id');
+  @override
+  void setFrequency(double hz) => calls.add('freq ${hz.round()}');
+  @override
+  void transmit(String text, {required bool end}) => calls.add('tx $text');
+  @override
+  void setCallsign(String call) => calls.add('call $call');
+  @override
+  void fax({required bool receive}) => calls.add('fax $receive');
+  @override
+  ({int width, int height})? pictureSize(int mode) =>
+      mode == 7 || mode == 8 ? (width: 320, height: 256) : null;
+  @override
+  void transmitPicture(Uint8List rgba) => calls.add('picture ${rgba.length}');
+  @override
+  void transmitRadiogram(String text, List<OutgoingPicture> pictures) => calls
+    ..add('radiogram $text')
+    ..addAll([
+      for (final p in pictures)
+        '${p.data.width}x${p.data.height} ${p.color} ${p.samples}',
+    ]);
+  @override
+  void tune() => calls.add('tune');
+  @override
+  void receive({required bool immediate}) => calls.add('rx $immediate');
+  @override
+  void setOption(String name, double value) => calls.add('$name $value');
+  @override
+  StatusSnapshot status() => next;
+  @override
+  List<TextRun> readText() {
+    final r = [...text];
+    text.clear();
+    return r;
+  }
+
+  @override
+  Uint8List waterfall() => Uint8List(waterfallWidth * waterfallHeight * 4);
+  @override
+  RasterColumns readRaster() => RasterColumns(0, Uint8List(0));
+  @override
+  Uint8List picture(int width, int height) => Uint8List(width * height * 4);
+  @override
+  Uint8List savedPicture(int width, int height) => picture(width, height);
+}
+
+class FakePlatform extends Platform {
+  FakePlatform({this.granted = true});
+  bool granted;
+  @override
+  Future<bool> requestMicrophone() async => granted;
+  @override
+  Future<List<AudioDevice>> audioDevices() async => devices;
+  @override
+  void listen({
+    required void Function() devicesChanged,
+    required void Function() receptionStopped,
+  }) {
+    plugged = devicesChanged;
+    stopped = receptionStopped;
+  }
+
+  void Function()? stopped;
+  final reception = <String>[];
+  @override
+  Future<bool> startReception(String text) async {
+    reception.add('start $text');
+    return true;
+  }
+
+  @override
+  Future<void> updateReception(String text) async => reception.add(text);
+  @override
+  Future<void> stopReception() async => reception.add('stop');
+  @override
+  Future<void> notifyPicture(String text, Uint8List png) async =>
+      reception.add('picture');
+
+  void Function()? plugged;
+  static const builtIn = [
+    AudioDevice(1, AudioPort.phone, 'mic', input: true),
+    AudioDevice(2, AudioPort.phone, 'speaker', input: false),
+  ];
+  List<AudioDevice> devices = builtIn;
+
+  final files = <String, String>{};
+  final pictures = <String>[];
+  ({String name, Uint8List bytes})? picked;
+  @override
+  Future<({String name, Uint8List bytes})?> pickFile(int maxSize) async =>
+      picked;
+
+  @override
+  Future<bool> saveFile(String name, Uint8List bytes) async {
+    files[name] = utf8.decode(bytes);
+    return true;
+  }
+
+  Uint8List? photo;
+  @override
+  Future<Uint8List?> takePicture() async => photo;
+  @override
+  Future<Uint8List?> pickPicture() async => photo;
+  @override
+  Future<Uint8List> encodePng(Uint8List rgba, int w, int h) async =>
+      utf8.encode('$w x $h');
+  @override
+  Future<void> savePicture(String name, Uint8List png) async =>
+      pictures.add('${name.split('_').take(2).join('_')} ${utf8.decode(png)}');
+}
+
+class FakePositioning extends Positioning {
+  final sink = StreamController<Map<Object?, Object?>>();
+  @override
+  Future<bool> requestPermission() async => true;
+  @override
+  Stream<Map<Object?, Object?>> events() => sink.stream;
+}
+
+class FakeWeather extends WeatherService {
+  int fetches = 0;
+  WeatherException? error;
+  @override
+  Future<String> fetch(GeoPoint point, String apiKey) async {
+    fetches++;
+    if (error case final e?) throw e;
+    return 'clear sky, 12C';
+  }
+}
+
+void main() {
+  late FakeEngine engine;
+  late Controller controller;
+  late FakePlatform platform;
+  late File logFile;
+  late FakePositioning positioning;
+  late FakeWeather weather;
+
+  Future<void> launch(
+    WidgetTester tester, {
+    Map<String, Object> prefs = const {'setup_skipped': true},
+    bool microphone = true,
+  }) async {
+    tester.view.physicalSize = const Size(1220, 2712);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(prefs);
+    // A file being read by a finished test would never arrive.
+    rootBundle.clear();
+    engine = FakeEngine();
+    platform = FakePlatform(granted: microphone);
+    final dir = Directory.systemTemp.createTempSync('fldigi_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    logFile = File('${dir.path}/logbook.adi');
+    controller = Controller(
+      engine,
+      platform,
+      await SharedPreferences.getInstance(),
+      Logbook(logFile),
+      positioning: positioning = FakePositioning(),
+      weather: weather = FakeWeather(),
+    );
+    await tester.pumpWidget(SignalQuestApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 100));
+    addTearDown(controller.stop);
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    controller.stop();
+    await tester.pump();
+  }
+
+  test('level meter is logarithmic', () {
+    expect(levelBar(0), 0);
+    expect(levelBar(0.0316), closeTo(0.5, 0.01));
+    expect(levelBar(1), 1);
+  });
+
+  testWidgets('the licences of all included work can be read', (tester) async {
+    registerLicenses();
+    final packages = <String>{};
+    await tester.runAsync(() async {
+      await for (final entry in LicenseRegistry.licenses) {
+        if (entry.paragraphs.isNotEmpty) packages.addAll(entry.packages);
+      }
+    });
+    expect(
+      packages,
+      containsAll(['fldigi', 'MMSSTV', 'Open KG-STV', 'tiniconv', 'GeoNames']),
+    );
+  });
+
+  testWidgets('received text is shown, backspace corrects it', (tester) async {
+    await launch(tester);
+    engine.text.addAll(const [
+      TextRun(TextKind.rx, 'CQ de Y'),
+      TextRun(TextKind.rx, 'X\bU7TST\r\n'),
+    ]);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.log.single.text, 'CQ de YU7TST\n');
+    expect(find.textContaining('CQ de YU7TST', findRichText: true), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('send transmits and becomes stop', (tester) async {
+    await launch(tester);
+    await tester.enterText(find.byKey(const Key('tx')), 'hello');
+    await tester.tap(find.byKey(const Key('send')));
+    expect(engine.calls, contains('tx hello\n'));
+
+    engine.next = const StatusSnapshot(
+      state: EngineState.transmitting,
+      mode: 1,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('stop')));
+    expect(engine.calls.last, 'rx true');
+    await finish(tester);
+  });
+
+  testWidgets('macros refuse to send incomplete calls', (tester) async {
+    await launch(tester);
+    await tester.tap(find.text('CQ'));
+    await tester.pump();
+    expect(engine.calls.where((c) => c.startsWith('tx ')), isEmpty);
+    expect(find.text('Fill in your station details first'), findsOne);
+
+    controller.setStation('mycall', 'YU7TST');
+    await tester.tap(find.text('CQ'));
+    expect(engine.calls.last, 'tx CQ CQ CQ de YU7TST YU7TST YU7TST pse k\n');
+    await finish(tester);
+  });
+
+  testWidgets('tapping the waterfall tunes', (tester) async {
+    await launch(tester);
+    await tester.tap(find.bySemanticsLabel('Waterfall, tap to tune'));
+    expect(engine.calls.last, 'freq 1500');
+    await finish(tester);
+  });
+
+  testWidgets('mode picker selects a mode', (tester) async {
+    await launch(tester);
+    await tester.tap(find.byKey(const Key('mode')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('BPSK-63'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.calls.last, 'mode 2');
+    await finish(tester);
+  });
+
+  testWidgets('mode change clears status and keeps the keyboard closed', (
+    tester,
+  ) async {
+    await launch(tester);
+    engine.text.add(const TextRun(TextKind.status, '45 /170'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('45 /170'), findsOne);
+
+    await tester.tap(find.byKey(const Key('tx')));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byKey(const Key('mode')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('BPSK-63'));
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 2);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('45 /170'), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('saved mode and settings are restored', (tester) async {
+    await launch(
+      tester,
+      prefs: {'mode': 3, 'cw_wpm': 25.0, 'setup_skipped': true},
+    );
+    expect(
+      engine.calls,
+      containsAllInOrder(['mode 3', 'cw_wpm 25.0', 'start']),
+    );
+    await finish(tester);
+  });
+
+  testWidgets('without the microphone the engine is not started', (
+    tester,
+  ) async {
+    await launch(tester, microphone: false);
+    expect(engine.calls, isNot(contains('start')));
+    expect(find.text('Allow'), findsOne);
+  });
+
+  testWidgets('going to the background stops the engine', (tester) async {
+    await launch(tester);
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    expect(engine.calls.last, 'stop');
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(engine.calls.sublist(engine.calls.length - 2), [
+      'start',
+      'audio 1 2',
+    ]);
+    await finish(tester);
+  });
+
+  testWidgets('reverse is visible while on and can be turned off', (
+    tester,
+  ) async {
+    await launch(tester, prefs: {'reverse': 1.0, 'setup_skipped': true});
+    await tester.tap(find.text('REV'));
+    await tester.pump();
+    expect(engine.calls.last, 'reverse 0.0');
+    expect(find.text('REV'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('settings page changes options', (tester) async {
+    await launch(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.scrollUntilVisible(
+      find.text('AFC'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('AFC'));
+    expect(engine.calls.last, 'afc 0.0');
+    await finish(tester);
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('first start asks for the station, then never again', (
+    tester,
+  ) async {
+    await launch(tester, prefs: {});
+    expect(find.text('Your station'), findsOne);
+    expect(engine.calls, isNot(contains('start')));
+
+    await tester.tap(find.text('Continue')); // disabled without a callsign
+    await tester.pump();
+    expect(find.text('Your station'), findsOne);
+
+    await tester.enterText(find.byKey(const Key('mycall')), 'n0call');
+    await tester.enterText(find.byKey(const Key('myrig')), 'IC-7300');
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    expect(find.text('Your station'), findsNothing);
+    expect(engine.calls, containsAllInOrder(['call N0CALL', 'start']));
+    expect(controller.prefs.getString('mycall'), 'N0CALL');
+    expect(controller.prefs.getString('myrig'), 'IC-7300');
+    await finish(tester);
+  });
+
+  test('formatters keep only what can be sent', () {
+    expect(const CallsignFormatter().clean('n0 call/pЦ'), 'N0CALL/P');
+    expect(
+      const AsciiFormatter().clean('Žika, Niš: 5W\n“73” Ћ~'),
+      'ika, Ni: 5W\n73 ~',
+    );
+  });
+
+  testWidgets('only ASCII is accepted and sent', (tester) async {
+    await launch(tester, prefs: {'mycall': 'N0CALL', 'myname': 'Žika'});
+    await tester.enterText(find.byKey(const Key('tx')), 'abc Ниш š 1');
+    await tester.pump();
+    expect(find.text('abc   1'), findsOne);
+    expect(find.textContaining('Only ASCII'), findsOne);
+    await tester.enterText(find.byType(TextField).first, 'n1цtst');
+    await tester.pump();
+    expect(controller.qso['CALL'], 'N1TST');
+
+    // A name saved by an older version
+    controller.transmit(controller.expand('Name <MYNAME>').text);
+    expect(engine.calls.last, 'tx Name ika');
+    await finish(tester);
+  });
+
+  testWidgets('skipping the station page is remembered', (tester) async {
+    await launch(tester, prefs: {});
+    await tester.tap(find.text('Skip, receive only'));
+    await settle(tester);
+    expect(find.byKey(const Key('tx')), findsOne);
+    expect(controller.prefs.getBool('setup_skipped'), isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('clear empties the text and can be undone', (tester) async {
+    await launch(tester);
+    expect(find.text('Clear'), findsNothing);
+    engine.text.add(const TextRun(TextKind.rx, 'old text'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Clear'));
+    await settle(tester);
+    expect(controller.log, isEmpty);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(controller.log.single.text, 'old text');
+    await finish(tester);
+  });
+
+  test('brag macro uses the station and drops what is not set', () {
+    final brag = defaultMacros.firstWhere((m) => m.name == 'Brag').text;
+    final values = {
+      '<CALL>': 'N1TST',
+      '<MYCALL>': 'N0CALL',
+      '<MYRIG>': 'IC-7300',
+      '<TX_PWR>': '50',
+      '<MYANT>': 'dipole',
+      '<MYQTH>': '',
+      '<MYLOC>': '',
+    };
+    final e = expandMacro(brag, values);
+    expect(e.missing, Missing.nothing);
+    expect(
+      e.text,
+      'N1TST de N0CALL\nRig: IC-7300\nPower: 50 W\nAnt: dipole\n'
+      'Software: SignalQuest on Android\nBTU N1TST de N0CALL k\n',
+    );
+    expect(
+      expandMacro(brag, {...values, '<CALL>': ''}).missing,
+      Missing.theirCall,
+    );
+  });
+
+  testWidgets('macros can be edited and are kept', (tester) async {
+    await launch(tester);
+    await tester.ensureVisible(find.text('73'));
+    await tester.longPress(find.text('73'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('macro text')), 'bye ');
+    await tester.tap(find.text('Rig'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(controller.macros.last.text, 'bye <MYRIG>');
+    expect((jsonDecode(controller.prefs.getString('macros')!) as List).last, {
+      'name': '73',
+      'text': 'bye <MYRIG>',
+    });
+    await finish(tester);
+  });
+
+  testWidgets('a contact is logged, stored and exported', (tester) async {
+    await launch(
+      tester,
+      prefs: {'mycall': 'N0CALL', 'mypower': '50 W', 'myrig': 'IC-7300'},
+    );
+    await tester.enterText(find.byType(TextField).first, 'n1tst');
+    await tester.tap(find.byTooltip('Log this contact'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('NAME')), 'Zika');
+    await tester.enterText(find.byKey(const Key('FREQ')), 'abc');
+    await tester.enterText(find.byKey(const Key('when')), '2026-02-30 10:00');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Not a frequency'), findsOne);
+    expect(find.text('Use YYYY-MM-DD HH:MM'), findsOne);
+    expect(controller.logbook.contacts, isEmpty);
+
+    await tester.enterText(find.byKey(const Key('FREQ')), '14,070');
+    await tester.enterText(find.byKey(const Key('when')), '2026-02-28 10:05');
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(controller.qso['CALL'], ''); // ready for the next one
+
+    final stored = Logbook(logFile).contacts.single;
+    expect(
+      stored,
+      controller.logbook.contacts.single..removeWhere((_, v) => v.isEmpty),
+    );
+    expect(stored, containsPair('CALL', 'N1TST'));
+    expect(stored, containsPair('NAME', 'Zika'));
+    expect(stored, containsPair('FREQ', '14.070'));
+    expect(stored, containsPair('BAND', '20m'));
+    expect(stored, containsPair('MODE', 'PSK'));
+    expect(stored, containsPair('SUBMODE', 'PSK31'));
+    expect(stored, containsPair('QSO_DATE', '20260228'));
+    expect(stored, containsPair('TIME_ON', '100500'));
+    expect(stored, containsPair('RST_SENT', '599'));
+    expect(stored, containsPair('TX_PWR', '50'));
+    expect(stored, containsPair('MY_RIG', 'IC-7300'));
+    expect(stored, containsPair('STATION_CALLSIGN', 'N0CALL'));
+
+    await tester.tap(find.byTooltip('Logbook'));
+    await settle(tester);
+    expect(find.text('N1TST  Zika'), findsOne);
+    await tester.tap(find.byTooltip('Export ADIF'));
+    await settle(tester);
+    await tester.tap(find.text('Save ADIF file'));
+    await settle(tester);
+    final text = platform.files.values.single;
+    expect(platform.files.keys.single, endsWith('.adi'));
+    expect(text, contains('<NAME:4>Zika'));
+    expect(text, contains('<EOH>'));
+    expect(text.trim(), endsWith('<EOR>'));
+
+    await tester.tap(find.text('N1TST  Zika'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Delete'));
+    await settle(tester);
+    await tester.tap(find.text('Delete'));
+    await settle(tester);
+    expect(Logbook(logFile).contacts, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('receive-only modes cannot transmit; faxes are saved', (
+    tester,
+  ) async {
+    await launch(tester);
+    engine.next = const StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 4,
+      inputOk: true,
+      savedSeq: 1,
+      savedWidth: 20,
+      savedHeight: 10,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.byKey(const Key('tx')), findsNothing);
+    expect(find.text('CQ'), findsNothing);
+    expect(platform.pictures, ['SignalQuest_RX 20 x 10']);
+    await tester.tap(find.text('Receive now'));
+    expect(engine.calls.last, 'fax true');
+
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 5);
+    engine.text.add(const TextRun(TextKind.status, '1502.300 Hz'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('1502.300 Hz'), findsAtLeast(1));
+    await finish(tester);
+  });
+
+  testWidgets('audio follows the chosen connector', (tester) async {
+    await launch(tester);
+    expect(engine.calls.last, 'audio 1 2');
+
+    // Automatic prefers what is plugged in
+    platform.devices = const [
+      ...FakePlatform.builtIn,
+      AudioDevice(7, AudioPort.usb, 'USB Audio', input: true),
+      AudioDevice(8, AudioPort.usb, 'USB Audio', input: false),
+      AudioDevice(9, AudioPort.jack, 'jack', input: false),
+    ];
+    platform.plugged!();
+    await tester.pump();
+    expect(engine.calls.last, 'audio 7 8');
+
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('audio_out')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('audio_out')));
+    await settle(tester);
+    await tester.tap(find.text('USB-C').last);
+    await settle(tester);
+    expect(controller.prefs.getString('audio_out'), 'usb');
+
+    // Unplugged: the chosen connector is not replaced by the speaker
+    platform.devices = FakePlatform.builtIn;
+    platform.plugged!();
+    await tester.pump();
+    expect(engine.calls.last, 'audio 1 -1');
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Audio output: nothing is connected to USB-C'), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('CW speed follows the other station unless set by hand', (
+    tester,
+  ) async {
+    await launch(tester);
+    Future<void> hear(int wpm, [EngineState s = EngineState.receiving]) async {
+      engine.next = StatusSnapshot(state: s, mode: 6, cwRxWpm: wpm);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+    }
+
+    await hear(0);
+    expect(find.text('Send 18 WPM'), findsOne);
+    await hear(25);
+    expect(find.text('Send 25 WPM'), findsOne);
+    expect(find.text('Heard 25'), findsOne);
+    await hear(0); // the signal is gone; keep the speed
+    expect(controller.options['cw_wpm'], 25);
+    await hear(30, EngineState.transmitting); // never while sending
+    expect(controller.options['cw_wpm'], 25);
+
+    await tester.tap(find.byTooltip('Slower'));
+    await hear(30);
+    expect(controller.options['cw_wpm'], 24);
+    await tester.tap(find.text('Match'));
+    await tester.pump();
+    expect(find.text('Send 30 WPM'), findsOne);
+    await finish(tester);
+  });
+
+  test('locators and nearest cities', () {
+    const nis = GeoPoint(43.32, 21.90);
+    expect(maidenhead(nis), 'KN03wh');
+    expect(maidenhead(const GeoPoint(-90, -180)), 'AA00aa');
+    expect(maidenhead(const GeoPoint(90, 180)), 'RR99xx');
+    final back = parseMaidenhead('kn03WH')!;
+    expect(distanceKm(back, nis), lessThan(5));
+    expect(parseMaidenhead('KN0'), isNull);
+    expect(parseMaidenhead('ZZ00'), isNull);
+
+    final cities = Cities.parse(File('assets/cities.tsv').readAsStringSync());
+    expect(cities.describe(nis), matches(RegExp(r'Nis$')));
+    // 0.0954 degrees south and 0.1311 degrees east: 15 km away.
+    expect(
+      cities.describe(const GeoPoint(43.2246, 22.0311)),
+      anyOf('15km SE from Nis', matches(RegExp(r'^\d+km [NSEW]+ from \w+'))),
+    );
+  });
+
+  test('the place is sent in the chosen form', () {
+    const template = 'QTH <MYQTH>\nLoc <MYLOC>\nk';
+    String send(QthStyle style, String name, String locator) {
+      final values = {'<MYQTH>': name, '<MYLOC>': locator};
+      return expandMacro(style.apply(template, values), values).text;
+    }
+
+    expect(send(QthStyle.both, 'Nis', 'KN03wh'), 'QTH Nis\nLoc KN03wh\nk');
+    expect(send(QthStyle.name, 'Nis', 'KN03wh'), 'QTH Nis\nk');
+    expect(send(QthStyle.locator, 'Nis', 'KN03wh'), 'QTH KN03wh\nk');
+    expect(send(QthStyle.locator, 'Nis', ''), 'QTH Nis\nk');
+    expect(send(QthStyle.name, '', ''), 'k');
+    final values = {'<MYLOC>': 'KN03wh'};
+    expect(QthStyle.name.apply('Loc <MYLOC>', values), 'Loc <MYLOC>');
+  });
+
+  test('weather is one line of ASCII', () {
+    final json = jsonDecode(
+      '{"weather":[{"description":"clear sky"}],"main":{"temp":11.6,'
+      '"humidity":60,"pressure":1015},"wind":{"speed":3.1,"deg":135}}',
+    ) as Map<String, Object?>;
+    expect(
+      describeWeather(json),
+      'clear sky, 12C, humidity 60%, 1015 hPa, wind 3 m/s SE',
+    );
+    expect(describeWeather(const {}), '');
+  });
+
+  test('modes are divided by what they carry', () {
+    ModeKind kind(String group) => ModeKind.of(Mode(1, '', group));
+    expect(kind('PSK'), ModeKind.text);
+    expect(kind('SSTV'), ModeKind.images);
+    expect(kind('WEFAX'), ModeKind.images);
+    expect(kind('MFSK'), ModeKind.mixed);
+    expect(kind('KG-STV'), ModeKind.mixed);
+  });
+
+  testWidgets('an engine stopped by somebody else is restarted', (
+    tester,
+  ) async {
+    await launch(tester);
+    int starts() => engine.calls.where((c) => c == 'start').length;
+    expect(starts(), 1);
+    engine.next = const StatusSnapshot(state: EngineState.stopped, mode: 1);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(starts(), 2);
+    await finish(tester);
+  });
+
+  /// Lets the engine report [status].
+  Future<void> report(WidgetTester tester, StatusSnapshot status) async {
+    engine.next = status;
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('auto waits, decodes and waits again', (tester) async {
+    await launch(tester);
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 1),
+    );
+    await tester.tap(find.byKey(const Key('auto')));
+    await tester.pump();
+    expect(engine.calls, containsAllInOrder(['mode 9', 'auto_mode 1.0']));
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 9),
+    );
+    expect(controller.waiting, isTrue);
+    expect(find.textContaining('Waiting for a signal'), findsOne);
+    expect(controller.prefs.getInt('mode'), 1);
+
+    // The engine has recognized RTTY.
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 3, snr: 12),
+    );
+    expect(controller.waiting, isFalse);
+    engine.calls.clear();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 3),
+    );
+    expect(engine.calls, isNot(contains('mode 9')));
+    controller.expireActivity();
+    await report(tester, engine.next);
+    expect(engine.calls, contains('mode 9'));
+
+    // Not while an answer is being written.
+    engine.calls.clear();
+    controller
+      ..composing = true
+      ..expireActivity();
+    await report(tester, engine.next);
+    expect(engine.calls, isNot(contains('mode 9')));
+
+    controller.chooseMode(2);
+    expect(controller.autoMode, isFalse);
+    expect(engine.calls, containsAllInOrder(['auto_mode 0.0', 'mode 2']));
+    await finish(tester);
+  });
+
+  testWidgets('goes on receiving in the background when allowed', (
+    tester,
+  ) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'background': true});
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.transmitting, mode: 1),
+    );
+    expect(platform.reception.first, startsWith('start'));
+    expect(platform.reception.last, 'BPSK-31');
+    engine.calls.clear();
+    controller.leave();
+    expect(engine.calls, isNot(contains('stop')));
+    // Nobody supervises it there.
+    expect(engine.calls, contains('rx true'));
+    controller.transmit('x');
+    expect(engine.calls.where((c) => c.startsWith('tx')), isEmpty);
+    // Only the chosen mode.
+    expect(engine.calls, contains('rsid_rx 0.0'));
+
+    await report(
+      tester,
+      const StatusSnapshot(
+        state: EngineState.receiving,
+        mode: 1,
+        savedSeq: 1,
+        savedWidth: 20,
+        savedHeight: 10,
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    expect(platform.reception, contains('picture'));
+
+    await controller.enter();
+    expect(engine.calls.last, 'rsid_rx 1.0');
+    controller.leave();
+    platform.stopped!();
+    expect(engine.calls, contains('stop'));
+    await finish(tester);
+  });
+
+  testWidgets('RSID is on by default', (tester) async {
+    await launch(tester);
+    expect(engine.calls, containsAll(['rsid_rx 1.0', 'rsid_tx 1.0']));
+    await finish(tester);
+  });
+
+  testWidgets('SNR is shown while there is a signal', (tester) async {
+    await launch(tester);
+    expect(find.text('SNR –'), findsOne);
+    engine.next = const StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 1,
+      snr: -7.4,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('SNR -7 dB'), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('the weather macro fetches once, and sends nothing on errors', (
+    tester,
+  ) async {
+    await launch(tester);
+    controller
+      ..setStation('mycall', 'N0CALL')
+      ..setMacros([const Macro('WX', 'WX <MYQTH>: <WX>')]);
+    await tester.pump();
+    Iterable<String> sent() => engine.calls.where((c) => c.startsWith('tx '));
+
+    Future<void> tap() async {
+      messengerKey.currentState!.clearSnackBars(); // covers the buttons
+      await settle(tester);
+      await tester.tap(find.text('WX'));
+      await settle(tester);
+    }
+
+    await tap();
+    expect(find.textContaining('Fill in your locator'), findsOne);
+    controller
+      ..setStation('myloc', 'KN03wh')
+      ..setStation('myqth', 'Nis');
+    await tap();
+    expect(find.textContaining('API key'), findsOne);
+    controller.setWeatherKey('key');
+    weather.error = const WeatherException('no network');
+    await tap();
+    expect(find.text('no network'), findsOne);
+    expect(sent(), isEmpty);
+
+    weather.error = null;
+    await tap();
+    await tap();
+    expect(sent(), ['tx WX Nis: clear sky, 12C', 'tx WX Nis: clear sky, 12C']);
+    expect(weather.fetches, 2); // the error and one report
+    await finish(tester);
+  });
+
+  testWidgets('a found position fills in the station', (tester) async {
+    await launch(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('find position')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('find position')));
+    await settle(tester);
+    positioning.sink
+      ..add({'type': 'providers', 'network': true, 'satellite': true})
+      ..add({
+        'type': 'fix',
+        'source': 'network',
+        'latitude': 43.32,
+        'longitude': 21.9,
+        'accuracy': 800.0,
+        'time': 0,
+      })
+      ..add({
+        'type': 'satellites',
+        'list': [
+          {
+            'system': 'GPS',
+            'id': 5,
+            'signal': 33.0,
+            'elevation': 40.0,
+            'azimuth': 120.0,
+            'used': true,
+          },
+        ],
+      })
+      ..add({'type': 'heading', 'degrees': 90.0});
+    await settle(tester);
+    expect(find.text('KN03wh'), findsOne);
+    await tester.tap(find.text('Sky'));
+    await settle(tester);
+    expect(find.byKey(const Key('sky')), findsOne);
+    expect(find.text('1'), findsNWidgets(2)); // in view, in use
+    await tester.tap(find.text('Signals'));
+    await settle(tester);
+    expect(find.text('No Fix'), findsOne);
+    expect(find.byKey(const Key('signals')), findsOne);
+    await tester.tap(find.byTooltip('Satellite filter'));
+    await settle(tester);
+    await tester.tap(find.text('GPS'));
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(find.text('1'), findsNothing);
+    expect(controller.prefs.getStringList('hidden_satellites'), ['gps']);
+    await tester.tap(find.text('Position'));
+    await settle(tester);
+    await tester.tap(find.text('Use'));
+    await settle(tester);
+    expect(controller.station['myloc'], 'KN03wh');
+    await finish(tester);
+  });
+
+  testWidgets('a file is sent in the chosen mode and received', (tester) async {
+    await launch(tester);
+    controller.setStation('mycall', 'N0CALL');
+    platform.picked = (name: 'a.txt', bytes: utf8.encode('Zdravo!'));
+    await tester.tap(find.byTooltip('Files'));
+    await settle(tester);
+    await tester.tap(find.textContaining('Choose a file'));
+    await settle(tester);
+    expect(find.textContaining('a.txt, 7 bytes'), findsOne);
+    expect(find.textContaining('Takes about'), findsOne);
+    await tester.tap(find.byKey(const Key('send file')));
+    await tester.pump();
+    final sent = engine.calls.last;
+    expect(sent, startsWith('tx de N0CALL file a.txt\n'));
+
+    // The echo moves the progress bar and stays out of the log.
+    engine.next = const StatusSnapshot(
+      state: EngineState.transmitting,
+      mode: 1,
+    );
+    engine.text.add(TextRun(TextKind.tx, sent.substring(3, sent.length ~/ 2)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.outgoing!.progress, closeTo(0.5, 0.05));
+    expect(controller.log, isEmpty);
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.outgoing, isNull);
+
+    engine.text.add(TextRun(TextKind.rx, sent.substring(3)));
+    await tester.pump(const Duration(milliseconds: 100));
+    final file = controller.receivedFiles().single;
+    expect(file.name, 'a.txt');
+    expect(file.file.readAsStringSync(), 'Zdravo!');
+    await settle(tester);
+    expect(find.text('a.txt'), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('SSTV has a picture screen instead of text', (tester) async {
+    await launch(tester);
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('RX received'), findsOne);
+    expect(find.byKey(const Key('choose picture')), findsNothing);
+    await tester.tap(find.text('TX send'));
+    await tester.pump();
+    expect(find.byKey(const Key('choose picture')), findsOne);
+    expect(find.byKey(const Key('tx')), findsNothing);
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 8);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('choose picture')), findsOne);
+    expect(find.byKey(const Key('tx')), findsOne);
+    await finish(tester);
+  });
+
+  Future<Uint8List> png(WidgetTester tester, int width, int height) async =>
+      (await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(const Color(0xff2040c0), BlendMode.src);
+        final image = await recorder.endRecording().toImage(width, height);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      }))!;
+
+  testWidgets('a radiogram has text and pictures', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 10);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('radiogram')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('add text')));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).last, 'Hello');
+    platform.photo = await png(tester, 400, 300);
+    await tester.tap(find.byKey(const Key('add picture')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await settle(tester);
+    expect(find.textContaining('160x120'), findsOne);
+    await tester.tap(find.text('Color'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('send radiogram')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await settle(tester);
+    expect(
+      engine.calls,
+      containsAllInOrder([
+        'radiogram de YT1GS\nHello\n${pictureMark}de YT1GS\n',
+        '160x120 false 8',
+      ]),
+    );
+    expect(find.byKey(const Key('send radiogram')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('pictures appear between the text and are kept', (tester) async {
+    await launch(tester);
+    StatusSnapshot receiving({int count = 0, int seq = 0, int saved = 0}) =>
+        StatusSnapshot(
+          state: EngineState.receiving,
+          mode: 10,
+          pictureCount: count,
+          pictureSeq: seq,
+          pictureWidth: 20,
+          pictureHeight: 10,
+          savedSeq: saved,
+          savedWidth: 20,
+          savedHeight: 10,
+        );
+    await report(tester, receiving());
+    engine.text.add(const TextRun(TextKind.rx, 'before Pic:20x10C;'));
+    await report(tester, receiving(count: 1, seq: 1));
+    await report(tester, receiving(count: 1, seq: 5));
+    await tester.runAsync(() async {
+      engine.next = receiving(count: 1, seq: 6, saved: 1);
+      controller.poll();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    engine.text.add(const TextRun(TextKind.rx, 'after'));
+    await report(tester, receiving(count: 1, seq: 6, saved: 1));
+    expect(
+      [for (final e in controller.log) e.picture == null ? e.text : 'picture'],
+      ['before Pic:20x10C;', 'picture', 'after'],
+    );
+    expect(controller.log[1].record, isNotNull);
+    final before = tester.getTopLeft(find.textContaining('before')).dy;
+    final picture = tester.getTopLeft(find.byType(PixelView).last).dy;
+    final after = tester.getTopLeft(find.textContaining('after')).dy;
+    expect(before < picture && picture < after, isTrue);
+    expect(controller.pictures.list(sent: false), hasLength(1));
+    await finish(tester);
+  });
+
+  testWidgets('a photo is edited, sent and kept', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myqth': 'Nis'},
+    );
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('TX send'));
+    await tester.pump();
+    platform.photo = await png(tester, 400, 200);
+    await tester.runAsync(() async {
+      await controller.composer.load(platform.photo!);
+    });
+    await tester.pump();
+    expect(find.byKey(const Key('composition')), findsOne);
+
+    // The layout with their callsign waits for it.
+    await tester.tap(find.byTooltip('Layouts'));
+    await settle(tester);
+    await tester.tap(find.text('Report'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('send picture')));
+    await tester.pump();
+    expect(engine.calls.where((c) => c.startsWith('picture')), isEmpty);
+    expect(find.textContaining("other station's callsign"), findsOne);
+
+    // It is taken from the received picture.
+    engine.text.add(const TextRun(TextKind.callsign, 'Q1TEST'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(controller.qso['CALL'], 'Q1TEST');
+    expect(
+      PictureComposer.resolve(
+        controller,
+        controller.composer.texts,
+      ).map((t) => t.text),
+      ['Q1TEST', 'UR 599', 'de YT1GS', 'Nis'],
+    );
+    messengerKey.currentState!.removeCurrentSnackBar();
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('send picture')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(engine.calls, contains('picture ${320 * 256 * 4}'));
+    expect(platform.pictures, ['SignalQuest_TX 320 x 256']);
+    engine.next = const StatusSnapshot(
+      state: EngineState.transmitting,
+      mode: 7,
+      txPercent: 50,
+      txScan: 0.4,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(
+      tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((p) => p.foregroundPainter)
+          .whereType<ScanLinePainter>()
+          .single
+          .scan,
+      0.4,
+    );
+    final sent = controller.pictures.list(sent: true).single;
+    expect(sent.call, 'Q1TEST');
+    expect(sent.mode, 'Martin 1');
+    expect(
+      PictureStore(sent.file.parent, platform).list(sent: true),
+      hasLength(1),
+    );
+    await finish(tester);
+  });
+
+  testWidgets('editor moves texts and keeps layouts', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('TX send'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Plain background'));
+    await settle(tester);
+    final composer = controller.composer;
+    expect(composer.texts.single.text, '<MYCALL>');
+
+    await tester.tap(find.text('Add text'));
+    await settle(tester);
+    await tester.tap(find.text('RST report'));
+    await settle(tester);
+    expect(composer.texts.last.text, 'UR <RST>');
+    final canvas = tester.getRect(find.byKey(const Key('canvas')));
+    await tester.dragFrom(canvas.center, Offset(0, canvas.height / 4));
+    await tester.pump();
+    expect(composer.texts.last.y, closeTo(0.75, 0.1));
+    expect(composer.texts.first.y, 0.08);
+
+    await tester.tap(find.text('Layouts'));
+    await settle(tester);
+    await tester.tap(find.text('Save the current texts as a layout'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('layout name')), 'Mine');
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(find.text('Mine'), findsOne);
+    final restored = PictureComposer(controller.prefs);
+    expect(restored.layoutName, 'Mine');
+    expect(restored.texts.map((t) => t.text), ['<MYCALL>', 'UR <RST>']);
+    await finish(tester);
+  });
+
+  testWidgets('a photo is turned, coloured and never leaves a gap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final composer = PictureComposer(await SharedPreferences.getInstance());
+    final bytes = await png(tester, 400, 200);
+    const size = Size(320, 256);
+    Future<List<int>> centre() async => (await tester.runAsync(() async {
+      final p = await composer.render(320, 256, const []);
+      const at = (128 * 320 + 160) * 4;
+      return p.rgba.sublist(at, at + 3);
+    }))!;
+    await tester.runAsync(() => composer.load(bytes));
+    expect(await centre(), [0x20, 0x40, 0xc0]);
+    composer.place(1, const Offset(9, 9), size);
+    // 2:1 in 5:4 can move sideways only.
+    expect(composer.pan.dy, 0);
+    expect(composer.pan.dx, closeTo(0.3, 0.001));
+    composer.place(0, Offset.zero, size);
+    expect(composer.zoom, closeTo(0.625, 0.001));
+    composer.update(() => composer.saturation = -1);
+    final grey = await centre();
+    expect(grey.toSet(), hasLength(1));
+    composer.update(() => composer.brightness = 1);
+    expect((await centre()).first, greaterThan(grey.first + 100));
+    composer.dispose();
+  });
+
+  test('received pictures get their callsign', () async {
+    final dir = Directory.systemTemp.createTempSync('fldigi_test');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = PictureStore(dir, FakePlatform());
+    final picture = PictureData(2, 1, Uint8List(8));
+    await store.add(picture, sent: false, mode: 'SSTV', call: '');
+    await store.add(picture, sent: true, mode: 'Robot 36', call: '');
+    store.nameLastReceived('Q1TEST');
+    expect(store.list(sent: false).single.call, 'Q1TEST');
+    expect(store.list(sent: true).single.call, '');
+    store.nameLastReceived('Q2TEST');
+    expect(store.list(sent: false).single.call, 'Q1TEST');
+    store.delete(store.list(sent: false).single);
+    expect(store.list(sent: false), isEmpty);
+  });
+
+  test('both signal paths go around the Earth', () {
+    const nis = GeoPoint(43.32, 21.90), sydney = GeoPoint(-33.87, 151.21);
+    final paths = signalPaths(nis, sydney);
+    expect(paths.short.km, closeTo(15557.4, 1));
+    expect(paths.short.km + paths.long.km, closeTo(40030, 1));
+    expect(
+      (paths.long.bearing - paths.short.bearing).abs(),
+      closeTo(180, 1e-6),
+    );
+    expect(paths.short.milliseconds, closeTo(51.9, 0.1));
+    for (final p in [paths.short, paths.long]) {
+      expect(distanceKm(p.points.first, nis), lessThan(1));
+      expect(p.points.last, sydney);
+      var length = 0.0;
+      for (var i = 1; i < p.points.length; i++) {
+        length += distanceKm(p.points[i - 1], p.points[i]);
+      }
+      expect(length, closeTo(p.km, 1));
+    }
+    expect(signalPaths(nis, nis).short.km, 0);
+  });
+
+  test('locators are found in received text', () {
+    expect(findLocator('UR 599 LOC JO62QM RR73'), 'JO62qm');
+    expect(findLocator('loc kn03xh', own: 'KN03wh'), isNull);
+    expect(findLocator('CQ de Q1TEST'), isNull);
+  });
+
+  testWidgets('the map shows both ways to the other station', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myloc': 'KN03wh'},
+    );
+    controller.setQso('CALL', 'Q1TEST');
+    engine.text.add(const TextRun(TextKind.rx, 'my loc is QF56od k'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() async {
+      await controller.world();
+      await controller.cities();
+    });
+    await tester.tap(find.byTooltip('Map'));
+    await settle(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await settle(tester);
+    expect(find.byKey(const Key('globe')), findsOne);
+    await tester.tap(find.textContaining('QF56od'));
+    await tester.pump();
+    expect(controller.qso['GRIDSQUARE'], 'QF56od');
+    expect(find.textContaining(' km   '), findsNWidgets(2));
+    await tester.drag(find.byKey(const Key('globe')), const Offset(80, 30));
+    await tester.pump();
+    await tester.tap(find.text('Map'));
+    await tester.pump();
+    expect(find.byKey(const Key('flat map')), findsOne);
+    await tester.enterText(find.byKey(const Key('their place')), 'Paris');
+    await tester.pump();
+    expect(find.textContaining(' km   '), findsNWidgets(2));
+    await tester.enterText(find.byKey(const Key('their place')), 'Xyzzy');
+    await tester.pump();
+    expect(find.textContaining('neither a locator'), findsOne);
+    await settle(tester);
+    await finish(tester);
+  });
+
+  test('describeDuration', () {
+    expect(describeDuration(12.2), '13 s');
+    expect(describeDuration(200), '3 min');
+    expect(describeDuration(3900), '1 h 5 min');
+  });
+}

@@ -1,0 +1,9 @@
+City names and positions: GeoNames (https://www.geonames.org), licensed under
+Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changed: districts and former places left out, names converted to ASCII,
+positions rounded.
+
+World map: Natural Earth (https://www.naturalearthdata.com), public domain.
+
+Weather: provided by OpenWeather (https://openweathermap.org), when you have
+entered your own API key.

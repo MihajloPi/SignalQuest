@@ -1,0 +1,986 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ascii.dart';
+import 'engine.dart';
+import 'file_transfer.dart';
+import 'locator.dart';
+import 'logbook.dart';
+import 'macros.dart';
+import 'picture_composer.dart';
+import 'picture_store.dart';
+import 'platform.dart';
+import 'radiogram_page.dart';
+import 'positioning.dart';
+import 'station.dart';
+import 'weather.dart';
+import 'world.dart';
+
+/// One stretch of the receive window written by the same source.
+class LogEntry {
+  LogEntry(this.kind, this.text) : picture = null;
+
+  /// A picture between the text, which grows while it is received.
+  LogEntry.picture(this.kind, PictureData data)
+    : text = '',
+      picture = ValueNotifier(data);
+
+  final TextKind kind;
+  String text;
+  final ValueNotifier<PictureData>? picture;
+
+  /// The saved copy of a complete [picture].
+  PictureRecord? record;
+}
+
+/// Owns the engine and everything the screens show.
+class Controller extends ChangeNotifier {
+  Controller(
+    this.engine,
+    this.platform,
+    this.prefs,
+    this.logbook, {
+    this.positioning = const Positioning(),
+    WeatherService? weather,
+  }) : _weather = weather ?? WeatherService() {
+    for (final e in optionDefaults.entries) {
+      options[e.key] = prefs.getDouble(e.key) ?? e.value;
+    }
+    for (final f in stationFields) {
+      station[f.key] = prefs.getString(f.key) ?? '';
+    }
+    final saved = prefs.getString('macros');
+    macros = saved == null
+        ? [...defaultMacros]
+        : [
+            for (final m in jsonDecode(saved) as List)
+              Macro(m['name'] as String, m['text'] as String),
+          ];
+    clearQso();
+  }
+
+  late final composer = PictureComposer(prefs);
+  late final pictures = PictureStore(
+    Directory('${logbook.file.parent.path}/pictures'),
+    platform,
+  );
+
+  static const optionDefaults = <String, double>{
+    'squelch_on': 1,
+    'squelch': 5,
+    'afc': 1,
+    'reverse': 0,
+    'tx_level': -6,
+    'rsid_rx': 1,
+    'rsid_tx': 1,
+    'kgstv_scale': 10,
+    'cw_wpm': 18,
+    'cw_match': 1, // used here, not by the engine
+    'rtty_baud': 1,
+    'rtty_shift': 3,
+    'rtty_bits': 0,
+  };
+  static const _maxLog = 30000;
+  static const _maxRaster = 400;
+
+  final Engine engine;
+  final Platform platform;
+  final SharedPreferences prefs;
+  final Logbook logbook;
+  final Positioning positioning;
+  final WeatherService _weather;
+
+  final options = <String, double>{};
+
+  /// Values of [stationFields] by key.
+  final station = <String, String>{};
+  late List<Macro> macros;
+
+  /// The contact in progress, by ADIF field name.
+  final Contact qso = {};
+
+  /// When the other station's callsign was entered.
+  DateTime? qsoStart;
+
+  /// True until the station page of the first start has been answered.
+  late bool needsSetup =
+      station['mycall']!.isEmpty && prefs.getBool('setup_skipped') != true;
+
+  StatusSnapshot status = const StatusSnapshot();
+  final log = <LogEntry>[];
+  String message = '';
+  String secondary = '';
+  bool microphoneDenied = false;
+
+  /// Connected sound devices, and the connectors chosen in Settings.
+  List<AudioDevice> audioDevices = const [];
+  late AudioPort inputPort = _savedPort('audio_in');
+  late AudioPort outputPort = _savedPort('audio_out');
+
+  /// Changes whenever the corresponding image should be drawn again.
+  final waterfall = ValueNotifier<Uint8List?>(null);
+  final raster = ValueNotifier<List<Uint8List>>(const []);
+  final picture = ValueNotifier<PictureData?>(null);
+
+  Timer? _timer;
+  bool _started = false;
+
+  Mode? get mode {
+    for (final m in engine.modes) {
+      if (m.id == status.mode) return m;
+    }
+    return null;
+  }
+
+  bool get transmitting =>
+      status.state == EngineState.transmitting ||
+      status.state == EngineState.tuning;
+
+  Future<void> start() async {
+    if (_started) return;
+    _started = true;
+    microphoneDenied = !await platform.requestMicrophone();
+    if (!_started) return;
+    if (microphoneDenied) {
+      _started = false;
+      notifyListeners();
+      return;
+    }
+    final saved = prefs.getInt('mode');
+    if (status.mode < 0 && engine.modes.any((m) => m.id == saved)) {
+      _manualMode = saved!;
+      engine.setMode(autoMode ? _waitingMode : saved);
+    } else if (status.mode < 0 && autoMode) {
+      engine.setMode(_waitingMode);
+    }
+    options.forEach(engine.setOption);
+    _applyReceivers();
+    engine.setCallsign(station['mycall']!);
+    platform.listen(
+      devicesChanged: refreshAudioDevices,
+      receptionStopped: _onReceptionStopped,
+    );
+    await refreshAudioDevices();
+    if (!_started) return;
+    engine.start(_deviceId(input: true), _deviceId(input: false));
+    _pollEvery(_visiblePoll);
+    if (background) await _startReception();
+    notifyListeners();
+  }
+
+  static const _visiblePoll = Duration(milliseconds: 60);
+  static const _backgroundPoll = Duration(milliseconds: 250);
+
+  void _pollEvery(Duration interval) {
+    _timer?.cancel();
+    _timer = Timer.periodic(interval, (_) => poll());
+  }
+
+  /// Whether to go on receiving when the app leaves the screen.
+  late bool background = prefs.getBool('background') ?? false;
+  bool _serviceRunning = false;
+  String _receptionText = '';
+
+  /// True while the app receives without being on the screen. It never
+  /// transmits then, because nobody would be supervising it.
+  bool inBackground = false;
+
+  Future<void> setBackground(bool on) async {
+    background = on;
+    unawaited(prefs.setBool('background', on));
+    notifyListeners();
+    if (on && _started) {
+      await _startReception();
+    } else if (!on) {
+      _stopReception();
+    }
+  }
+
+  Future<void> _startReception() async {
+    _receptionText = _describeReception();
+    _serviceRunning = await platform.startReception(_receptionText);
+    // It may have been switched off while Android asked the user.
+    if (!_started || !background) _stopReception();
+  }
+
+  void _stopReception() {
+    if (_serviceRunning) unawaited(platform.stopReception());
+    _serviceRunning = false;
+  }
+
+  void _onReceptionStopped() {
+    _serviceRunning = false;
+    if (inBackground) stop();
+  }
+
+  String _describeReception() {
+    if (waiting) return 'Auto: waiting for a signal';
+    final name = mode?.name ?? '';
+    return autoMode ? 'Auto: $name' : name;
+  }
+
+  /// The app is no longer on the screen.
+  void leave() {
+    if (!_serviceRunning || !_started) {
+      stop();
+      return;
+    }
+    inBackground = true;
+    if (transmitting) engine.receive(immediate: true);
+    _applyReceivers();
+    _pollEvery(_backgroundPoll);
+  }
+
+  /// The app is on the screen again.
+  Future<void> enter() async {
+    inBackground = false;
+    if (!_started) return start();
+    _applyReceivers();
+    _pollEvery(_visiblePoll);
+  }
+
+  /// Waits for a signal that tells its mode, decodes it, and waits again.
+  late bool autoMode = prefs.getBool('auto_mode') ?? false;
+
+  /// The mode before [autoMode].
+  int _manualMode = -1;
+
+  /// It decodes nothing by itself, so that noise does not become text.
+  late final int _waitingMode = engine.modes
+      .where((m) => m.group == 'Waterfall only')
+      .last
+      .id;
+
+  /// True while no mode has been recognized.
+  bool get waiting => autoMode && status.mode == _waitingMode;
+
+  /// The user is writing an answer, for which the mode is still needed.
+  bool composing = false;
+
+  DateTime _lastActivity = DateTime.now();
+  bool _answered = false;
+
+  /// Slow modes deliver the last text long after the signal.
+  static const _autoReturn = Duration(seconds: 30);
+  static const _autoReturnAfterAnswer = Duration(minutes: 3);
+
+  void setAutoMode(bool on) {
+    if (on == autoMode) return;
+    autoMode = on;
+    prefs.setBool('auto_mode', on);
+    if (on) {
+      if (status.mode >= 0) _manualMode = status.mode;
+      engine.setMode(_waitingMode);
+    } else if (status.mode == _waitingMode && _manualMode >= 0) {
+      engine.setMode(_manualMode);
+    }
+    _applyReceivers();
+    notifyListeners();
+  }
+
+  /// Selects a mode by hand, which ends [autoMode].
+  void chooseMode(int id) {
+    _manualMode = id;
+    if (autoMode) setAutoMode(false);
+    engine.setMode(id);
+  }
+
+  /// In the background only the chosen mode is received, unless [autoMode] is
+  /// on.
+  void _applyReceivers() {
+    engine.setOption('auto_mode', autoMode ? 1 : 0);
+    final rsid = autoMode || (!inBackground && options['rsid_rx'] != 0);
+    engine.setOption('rsid_rx', rsid ? 1 : 0);
+  }
+
+  @visibleForTesting
+  void expireActivity() => _lastActivity = DateTime(0);
+
+  /// Seconds of signal, less half of the silence since. Short noises do not
+  /// reach [_enoughSignal].
+  double _signalSeconds = 0;
+  static const _enoughSignal = 2.0;
+  DateTime _lastPoll = DateTime.now();
+
+  double _bestSnr = double.negativeInfinity;
+  static const _fadingDb = 10;
+
+  /// Noise is decoded to random characters, many of which are rare.
+  String _recentText = '';
+  static final _rare = RegExp(r'[^A-Za-z0-9 \r\n.,:;/?()+=-]');
+  bool get _isNoise =>
+      _recentText.length == 40 && _rare.allMatches(_recentText).length >= 4;
+
+  void _returnToWaiting() {
+    final now = DateTime.now();
+    final passed = math.min(
+      1.0,
+      now.difference(_lastPoll).inMilliseconds / 1000,
+    );
+    _lastPoll = now;
+    if (!autoMode || waiting) {
+      _lastActivity = now;
+      _answered = false;
+      _signalSeconds = 0;
+      _bestSnr = double.negativeInfinity;
+      _recentText = '';
+      return;
+    }
+    // Noise has an SNR too, but a lower one than the signal before it.
+    final snr = status.snr;
+    if (snr != null) _bestSnr = math.max(_bestSnr, snr);
+    final heard = snr != null && snr > _bestSnr - _fadingDb && !_isNoise;
+    _signalSeconds += heard ? passed : -passed / 2;
+    _signalSeconds = _signalSeconds.clamp(0, _enoughSignal + 1);
+    if (transmitting) _answered = true;
+    if (transmitting ||
+        (composing && !inBackground) ||
+        _signalSeconds >= _enoughSignal) {
+      _lastActivity = now;
+    } else if (now.difference(_lastActivity) >
+        (_answered && !inBackground ? _autoReturnAfterAnswer : _autoReturn)) {
+      engine.setMode(_waitingMode);
+    }
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+    outgoing = null;
+    inBackground = false;
+    _stopReception();
+    if (_started && !microphoneDenied) {
+      engine.stop();
+      poll();
+    }
+    _started = false;
+  }
+
+  @visibleForTesting
+  void poll() {
+    final old = status;
+    status = engine.status();
+    _keepRunning();
+    if (status.mode != old.mode) message = secondary = '';
+    var changed = false;
+    for (final run in engine.readText()) {
+      _append(run);
+      if (run.kind == TextKind.rx) {
+        final text = _recentText + run.text;
+        _recentText = text.substring(math.max(0, text.length - 40));
+      }
+      changed = true;
+    }
+    if (status.waterfallSeq != old.waterfallSeq && !inBackground) {
+      waterfall.value = engine.waterfall();
+    }
+    if (status.rasterSeq != old.rasterSeq) _readRaster();
+    if (status.pictureSeq != old.pictureSeq && status.pictureWidth > 0) {
+      final data = PictureData(
+        status.pictureWidth,
+        status.pictureHeight,
+        engine.picture(status.pictureWidth, status.pictureHeight),
+      );
+      picture.value = data;
+      if (status.pictureCount != old.pictureCount) {
+        _incoming = _picturesInText
+            ? LogEntry.picture(TextKind.rx, data)
+            : null;
+        if (_incoming case final entry?) _addToLog(entry);
+        changed = true;
+      } else {
+        _incoming?.picture!.value = data;
+      }
+    }
+    if (!transmitting && _wasTransmitting(old)) _unsentPictures.clear();
+    _matchCwSpeed();
+    if (outgoing != null && !transmitting && _wasTransmitting(old)) {
+      outgoing = null;
+      changed = true;
+    }
+    if (status.savedSeq != old.savedSeq && status.savedWidth > 0) {
+      final data = PictureData(
+        status.savedWidth,
+        status.savedHeight,
+        engine.savedPicture(status.savedWidth, status.savedHeight),
+      );
+      _incoming?.picture!.value = data;
+      savePicture(data, source: status.savedSource, entry: _incoming);
+      _incoming = null;
+    }
+    _returnToWaiting();
+    if (_serviceRunning && _receptionText != _describeReception()) {
+      _receptionText = _describeReception();
+      unawaited(platform.updateReception(_receptionText));
+    }
+    if (status.mode != old.mode && status.mode >= 0) {
+      _lastActivity = DateTime.now();
+      _answered = false;
+      if (!autoMode) prefs.setInt('mode', status.mode);
+      raster.value = const [];
+    }
+    if (changed ||
+        status.frequency != old.frequency ||
+        status.metric != old.metric ||
+        status.peak != old.peak ||
+        status.state != old.state ||
+        status.mode != old.mode ||
+        status.bandwidth != old.bandwidth ||
+        status.cwRxWpm != old.cwRxWpm ||
+        status.snr != old.snr ||
+        status.txPercent != old.txPercent ||
+        status.txScan != old.txScan ||
+        status.inputOk != old.inputOk ||
+        status.outputOk != old.outputOk) {
+      notifyListeners();
+    }
+  }
+
+  /// The picture in the log that is being received.
+  LogEntry? _incoming;
+
+  /// The pictures of the radiogram on the air whose turn has not come yet.
+  final _unsentPictures = <LogEntry>[];
+
+  /// The modes for pictures have a screen of their own.
+  bool get _picturesInText =>
+      !const {'SSTV', 'KG-STV', 'WEFAX'}.contains(mode?.group);
+
+  static const _maxLogPictures = 50;
+
+  void _addToLog(LogEntry entry) {
+    log.add(entry);
+    final pictures = log.where((e) => e.picture != null);
+    if (pictures.length > _maxLogPictures) log.remove(pictures.first);
+  }
+
+  static final _announcement = RegExp(r'Sending Pic:\d+x\d+C?(p\d)?;$');
+
+  static const _maxStoppedPolls = 16; // about a second
+  int _stoppedPolls = 0;
+
+  /// When Android recreates the window, the old one can stop the engine after
+  /// the new one has started it.
+  void _keepRunning() {
+    if (!_started || status.state != EngineState.stopped) {
+      _stoppedPolls = 0;
+    } else if (++_stoppedPolls > _maxStoppedPolls) {
+      _stoppedPolls = 0;
+      engine.start(_deviceId(input: true), _deviceId(input: false));
+    }
+  }
+
+  void _readRaster() {
+    final r = engine.readRaster();
+    if (r.height == 0 || r.bytes.isEmpty) return;
+    final all = [
+      ...raster.value.where((c) => c.length == r.height),
+      for (var i = 0; i + r.height <= r.bytes.length; i += r.height)
+        Uint8List.sublistView(r.bytes, i, i + r.height),
+    ];
+    raster.value = all.length > _maxRaster
+        ? all.sublist(all.length - _maxRaster)
+        : all;
+  }
+
+  void _append(TextRun run) {
+    if (run.kind == TextKind.rx) _receiveFiles(run.text);
+    if (run.kind == TextKind.tx && outgoing != null) {
+      // The text of a file would only push other text out of the log.
+      outgoing!.sent += run.text.length;
+      return;
+    }
+    if (run.kind == TextKind.callsign) {
+      _hearCallsign(run.text.trim().toUpperCase());
+      return;
+    }
+    if (run.kind == TextKind.status) {
+      final text = run.text.trim();
+      // Each modem measures it in its own way; the engine's SNR is shown.
+      if (!text.toLowerCase().startsWith('s/n')) message = text;
+      return;
+    }
+    if (run.kind == TextKind.secondary) {
+      secondary += run.text.replaceAll('\r', ' ');
+      if (secondary.length > 60) {
+        secondary = secondary.substring(secondary.length - 60);
+      }
+      return;
+    }
+    if (log.isEmpty || log.last.kind != run.kind || log.last.picture != null) {
+      log.add(LogEntry(run.kind, ''));
+    }
+    final entry = log.last;
+    final out = StringBuffer();
+    for (final rune in run.text.runes) {
+      if (rune == 8) {
+        // Operators correct typing with backspace; it is sent on the air
+        final s = entry.text + out.toString();
+        entry.text = s.isEmpty ? s : s.substring(0, s.length - 1);
+        out.clear();
+      } else if (rune == 10 || rune >= 32) {
+        out.writeCharCode(rune);
+      }
+    }
+    entry.text += out.toString();
+    if (run.kind == TextKind.tx &&
+        _unsentPictures.isNotEmpty &&
+        _announcement.hasMatch(entry.text)) {
+      _addToLog(_unsentPictures.removeAt(0));
+    }
+
+    var total = log.fold(0, (n, e) => n + e.text.length);
+    while (total > _maxLog && log.length > 1) {
+      total -= log.removeAt(0).text.length;
+    }
+    if (total > _maxLog) {
+      entry.text = entry.text.substring(entry.text.length - _maxLog);
+    }
+  }
+
+  static bool _wasTransmitting(StatusSnapshot s) =>
+      s.state == EngineState.transmitting;
+
+  /// The file being sent, if any.
+  OutgoingFile? outgoing;
+
+  final _fileReceiver = FileReceiver();
+  double? _fileProgress;
+  DateTime _fileProgressTime = DateTime(0);
+
+  /// The last file that arrived.
+  final receivedFile = ValueNotifier<ReceivedFile?>(null);
+
+  /// How much of a file has arrived. A transfer that has not made progress
+  /// for some time has been given up.
+  double? get incomingProgress =>
+      DateTime.now().difference(_fileProgressTime) < const Duration(minutes: 5)
+      ? _fileProgress
+      : null;
+
+  Directory get _receivedDirectory =>
+      Directory('${logbook.file.parent.path}/received');
+
+  /// The files that have arrived, newest first.
+  List<ReceivedFile> receivedFiles() {
+    final directory = _receivedDirectory;
+    if (!directory.existsSync()) return const [];
+    return [
+      for (final file in directory.listSync().whereType<File>())
+        ReceivedFile(file),
+    ]..sort((a, b) => b.file.path.compareTo(a.file.path));
+  }
+
+  void deleteReceivedFile(ReceivedFile received) {
+    received.file.deleteSync();
+    notifyListeners();
+  }
+
+  void _receiveFiles(String text) {
+    for (final transferred in _fileReceiver.add(text)) {
+      final now = DateTime.now().toUtc();
+      // The time makes the name unique, also if it is "..".
+      final file = File(
+        '${_receivedDirectory.path}/'
+        '${adifDate(now)}_${adifTime(now)}_${transferred.name}',
+      );
+      try {
+        file.parent.createSync(recursive: true);
+        file.writeAsBytesSync(transferred.bytes);
+        receivedFile.value = ReceivedFile(file);
+      } on FileSystemException catch (e) {
+        message = 'Could not store ${transferred.name}: ${e.message}';
+      }
+    }
+    final progress = _fileReceiver.progress;
+    if (progress != _fileProgress) {
+      _fileProgress = progress;
+      _fileProgressTime = DateTime.now();
+    }
+  }
+
+  /// Sends the [text] made by [encodeFile] in the current mode, with the
+  /// callsign before and after it.
+  void sendFile(String name, String text) {
+    if (inBackground) return;
+    final call = station['mycall']!;
+    final all = ascii('de $call file $name\n$text\nde $call k\n');
+    outgoing = OutgoingFile(name, all.length);
+    engine.transmit(all, end: true);
+    notifyListeners();
+  }
+
+  /// Sends a picture made for the current mode, and keeps a copy.
+  void sendPicture(PictureData p) {
+    if (inBackground) return;
+    engine.transmitPicture(p.rgba);
+    unawaited(savePicture(p, sent: true));
+  }
+
+  /// The radiogram that is being written.
+  final radiogram = <RadiogramPart>[];
+
+  /// Sends [text] with the [pictures] in the places of [pictureMark], and the
+  /// callsign before and after it.
+  void sendRadiogram(String text, List<OutgoingPicture> pictures) {
+    if (inBackground) return;
+    final call = station['mycall']!;
+    engine.transmitRadiogram('de $call\n${text}de $call\n', pictures);
+    _unsentPictures.clear();
+    for (final p in pictures) {
+      final entry = LogEntry.picture(TextKind.tx, p.data);
+      _unsentPictures.add(entry);
+      unawaited(savePicture(p.data, sent: true, entry: entry));
+    }
+  }
+
+  /// Clears the received text and returns it for [restoreLog].
+  List<LogEntry> clearLog() {
+    final old = [...log];
+    log.clear();
+    raster.value = const [];
+    message = secondary = '';
+    notifyListeners();
+    return old;
+  }
+
+  void restoreLog(List<LogEntry> old) {
+    log.insertAll(0, old);
+    notifyListeners();
+  }
+
+  /// Whether the picture screen shows what is sent instead of received.
+  final showSentPictures = ValueNotifier(false);
+
+  /// The station that sent the last picture. SSTV sends the callsign after
+  /// the picture, KG-STV before it.
+  String heardCall = '';
+
+  void _hearCallsign(String call) {
+    if (!looksLikeCallsign(call)) return;
+    // A callsign that the operator has typed is not replaced.
+    if (qso['CALL']!.isEmpty || qso['CALL'] == heardCall) setQso('CALL', call);
+    heardCall = call;
+    pictures.nameLastReceived(call);
+  }
+
+  /// Keeps a copy in the app and in the gallery; the result is shown as status
+  /// message.
+  Future<void> savePicture(
+    PictureData p, {
+    bool sent = false,
+    PictureSource source = PictureSource.mode,
+    LogEntry? entry,
+  }) async {
+    try {
+      final name = await pictures.add(
+        p,
+        sent: sent,
+        // The format of a received SSTV picture is not the chosen one.
+        mode: switch (source) {
+          PictureSource.sstv => 'SSTV',
+          PictureSource.kgstv => 'KG-STV',
+          PictureSource.mode => mode?.name ?? '',
+        },
+        call: sent
+            ? qso['CALL']!
+            : source == PictureSource.kgstv
+            ? heardCall
+            : '',
+      );
+      message = 'Saved Pictures/SignalQuest/$name';
+      entry?.record = pictures
+          .list(sent: sent)
+          .where((r) => r.name == name)
+          .firstOrNull;
+      final last = pictures.list(sent: false).firstOrNull;
+      if (inBackground && !sent && last != null) {
+        await platform.notifyPicture(
+          last.description,
+          last.file.readAsBytesSync(),
+        );
+      }
+    } on Exception catch (e) {
+      message = 'Could not save the picture: $e';
+    }
+    notifyListeners();
+  }
+
+  void setOption(String name, double value) {
+    options[name] = value;
+    prefs.setDouble(name, value);
+    engine.setOption(name, value);
+    if (name == 'rsid_rx') _applyReceivers();
+    notifyListeners();
+  }
+
+  static const minCwSpeed = 5, maxCwSpeed = 60;
+
+  /// Choosing a speed by hand switches matching off, or the next received
+  /// character would undo it.
+  void setCwSpeed(double wpm) {
+    setOption('cw_match', 0);
+    setOption('cw_wpm', wpm.clamp(minCwSpeed, maxCwSpeed).toDouble());
+  }
+
+  void setCwMatch(bool on) {
+    setOption('cw_match', on ? 1 : 0);
+    _matchCwSpeed();
+  }
+
+  void _matchCwSpeed() {
+    final wpm = status.cwRxWpm.toDouble();
+    if (options['cw_match'] != 0 &&
+        status.state == EngineState.receiving &&
+        wpm >= minCwSpeed &&
+        wpm <= maxCwSpeed &&
+        wpm != options['cw_wpm']) {
+      setOption('cw_wpm', wpm);
+    }
+  }
+
+  Future<Cities>? _cities;
+
+  /// The list is large, so it is only read when needed.
+  Future<Cities> cities() =>
+      _cities ??= rootBundle.loadString('assets/cities.tsv').then(Cities.parse);
+
+  Future<WorldOutline>? _world;
+  Future<WorldOutline> world() => _world ??= rootBundle
+      .loadString('assets/world.txt')
+      .then(WorldOutline.parse);
+
+  late QthStyle qthStyle =
+      QthStyle.values.asNameMap()[prefs.getString('qth_style')] ??
+      QthStyle.both;
+
+  void setQthStyle(QthStyle style) {
+    qthStyle = style;
+    prefs.setString('qth_style', style.name);
+    notifyListeners();
+  }
+
+  String get weatherKey => prefs.getString('weather_key') ?? '';
+  void setWeatherKey(String key) {
+    prefs.setString('weather_key', key.trim());
+    _report = null;
+  }
+
+  static const _weatherAge = Duration(minutes: 10);
+  String? _report;
+  String _reportLocator = '';
+  DateTime _reportTime = DateTime(0);
+
+  /// The current weather at the own locator. Throws a [WeatherException].
+  Future<String> weather() async {
+    final locator = station['myloc']!;
+    final point = parseMaidenhead(locator);
+    if (point == null) {
+      throw const WeatherException('Fill in your locator in Settings first');
+    }
+    if (weatherKey.isEmpty) {
+      throw const WeatherException(
+        'Fill in your OpenWeatherMap API key in Settings first',
+      );
+    }
+    final now = DateTime.now();
+    final old = _report;
+    if (old != null &&
+        _reportLocator == locator &&
+        now.difference(_reportTime) < _weatherAge) {
+      return old;
+    }
+    final report = await _weather.fetch(point, weatherKey);
+    _report = report;
+    _reportLocator = locator;
+    _reportTime = now;
+    return report;
+  }
+
+  void setStation(String key, String value) {
+    prefs.setString(key, station[key] = value.trim());
+    if (key == 'mycall') engine.setCallsign(station[key]!);
+    notifyListeners();
+  }
+
+  /// An empty map means that the user skipped it.
+  void finishSetup(Map<String, String> values) {
+    if (values.isEmpty) prefs.setBool('setup_skipped', true);
+    values.forEach(setStation);
+    needsSetup = false;
+    notifyListeners();
+  }
+
+  void setMacros(List<Macro> list) {
+    macros = list;
+    prefs.setString(
+      'macros',
+      jsonEncode([
+        for (final m in list) {'name': m.name, 'text': m.text},
+      ]),
+    );
+    notifyListeners();
+  }
+
+  void setQso(String field, String value) {
+    final v = value.trim();
+    if (field == 'CALL') {
+      if (v.isEmpty) qsoStart = null;
+      if (v.isNotEmpty && qso['CALL']!.isEmpty) {
+        qsoStart = DateTime.now().toUtc();
+      }
+    }
+    qso[field] = v;
+  }
+
+  void clearQso() {
+    qso
+      ..clear()
+      ..addAll({
+        'CALL': '',
+        'RST_SENT': '599',
+        'RST_RCVD': '599',
+        'NAME': '',
+        'QTH': '',
+        'GRIDSQUARE': '',
+        'COUNTRY': '',
+        'FREQ': prefs.getString('frequency') ?? '',
+        'NOTES': '',
+      });
+    qsoStart = null;
+  }
+
+  /// Adds the contact in progress to the logbook, with the mode and the
+  /// station data of this moment.
+  void logQso(Contact fields) {
+    final power = RegExp(r'[0-9.]+').stringMatch(station['mypower']!) ?? '';
+    final now = DateTime.now().toUtc();
+    logbook.contacts.add({
+      ...fields,
+      'QSO_DATE_OFF': adifDate(now),
+      'TIME_OFF': adifTime(now),
+      for (final f in stationFields) f.adif: station[f.key]!,
+      'TX_PWR': power,
+    });
+    logbook.save();
+    prefs.setString('frequency', fields['FREQ'] ?? '');
+    clearQso();
+    notifyListeners();
+  }
+
+  void replaceContact(int index, Contact? fields) {
+    if (fields == null) {
+      logbook.contacts.removeAt(index);
+    } else {
+      logbook.contacts[index] = fields;
+    }
+    logbook.save();
+    notifyListeners();
+  }
+
+  AudioPort _savedPort(String key) =>
+      AudioPort.values.asNameMap()[prefs.getString(key)] ?? AudioPort.auto;
+
+  AudioDevice? audioDevice({required bool input}) =>
+      findDevice(audioDevices, input ? inputPort : outputPort, input: input);
+
+  /// Automatic leaves it to Android when no known device is found; a chosen
+  /// connector is never replaced by another one.
+  int _deviceId({required bool input}) =>
+      audioDevice(input: input)?.id ??
+      ((input ? inputPort : outputPort) == AudioPort.auto ? 0 : -1);
+
+  /// The chosen connector that has nothing plugged in, if any.
+  AudioPort? missingPort({required bool input}) =>
+      _deviceId(input: input) < 0 ? (input ? inputPort : outputPort) : null;
+
+  Future<void> refreshAudioDevices() async {
+    audioDevices = await platform.audioDevices();
+    _applyAudio();
+  }
+
+  void setAudioPort(AudioPort port, {required bool input}) {
+    if (input) {
+      inputPort = port;
+    } else {
+      outputPort = port;
+    }
+    prefs.setString(input ? 'audio_in' : 'audio_out', port.name);
+    _applyAudio();
+  }
+
+  void _applyAudio() {
+    engine.setAudioDevices(_deviceId(input: true), _deviceId(input: false));
+    notifyListeners();
+  }
+
+  /// Sends [text]. Details saved by older versions, or read from a logbook
+  /// file, may still hold other characters, so they are removed here.
+  void transmit(String text) {
+    if (!inBackground) engine.transmit(ascii(text), end: true);
+  }
+
+  Expansion expand(String template, {String weather = ''}) {
+    final now = DateTime.now().toUtc();
+    final values = {
+      for (final f in stationFields) f.tag: station[f.key]!,
+      '<CALL>': qso['CALL']!,
+      '<NAME>': qso['NAME']!,
+      '<QTH>': qso['QTH']!,
+      '<LOC>': qso['GRIDSQUARE']!,
+      '<RST>': qso['RST_SENT']!,
+      '<MYRST>': qso['RST_RCVD']!,
+      '<FREQ>': qso['FREQ']!,
+      '<MODE>': mode?.name ?? '',
+      '<ZDT>': '${now.toIso8601String().substring(0, 16)}Z',
+      weatherTag: weather,
+    };
+    return expandMacro(qthStyle.apply(template, values), values);
+  }
+
+  @override
+  void dispose() {
+    stop();
+    waterfall.dispose();
+    raster.dispose();
+    picture.dispose();
+    composer.dispose();
+    showSentPictures.dispose();
+    pictures.dispose();
+    receivedFile.dispose();
+    super.dispose();
+  }
+}
+
+class OutgoingFile {
+  OutgoingFile(this.name, this.length);
+  final String name;
+
+  /// Characters to send, and sent so far.
+  final int length;
+  int sent = 0;
+
+  double get progress => (sent / length).clamp(0, 1);
+}
+
+/// A file in the app's storage; its name there starts with the date and time.
+class ReceivedFile {
+  const ReceivedFile(this.file);
+  final File file;
+
+  String get _stored => file.uri.pathSegments.last;
+  static const _prefix = 'YYYYMMDD_HHMMSS_'.length;
+
+  String get name => _stored.substring(_prefix);
+  String get time {
+    final s = _stored;
+    return '${s.substring(0, 4)}-${s.substring(4, 6)}-${s.substring(6, 8)} '
+        '${s.substring(9, 11)}:${s.substring(11, 13)}';
+  }
+}

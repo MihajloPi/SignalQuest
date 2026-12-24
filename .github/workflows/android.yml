@@ -1,0 +1,130 @@
+# Tests SignalQuest and builds its APK.
+#
+# Every run keeps the APK as an artifact on the run's page. A tag such as
+# v1.0.0 also publishes it as a GitHub release.
+#
+# Optional repository secrets, so that new versions install over old ones:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+#   ANDROID_KEY_PASSWORD (see docs/releasing.md)
+name: Android APK
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['app/**', 'engine/**', 'fldigi/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['app/**', 'engine/**', 'fldigi/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  modems:
+    name: Modem tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          cmake -S engine -B build/headless -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/headless -j "$(nproc)"
+      - name: Test every mode
+        run: ctest --test-dir build/headless --output-on-failure
+
+  apk:
+    name: APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FLUTTER_VERSION: '3.50.4'
+      FLUTTER_SHA256: '42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468'
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: gradle-${{ hashFiles('app/pubspec.lock', 'app/android/**/*.kts', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - name: Install Flutter
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o flutter.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "$FLUTTER_SHA256  flutter.tar.xz" | sha256sum --check
+          tar xf flutter.tar.xz
+          rm flutter.tar.xz
+          echo "$PWD/flutter/bin" >> "$GITHUB_PATH"
+      - name: Install the Android NDK, CMake and platform
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' 'cmake;4.1.2' > /dev/null
+      - name: Get packages
+        run: flutter pub get --enforce-lockfile
+      - name: Check the app
+        run: |
+          flutter analyze
+          flutter test
+      - name: Unpack the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No signing key is set, so this APK has a throwaway one: uninstall an older version before installing it."
+          fi
+      - name: Build the APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --target-platform android-arm64 --build-number "$GITHUB_RUN_NUMBER"
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist/SignalQuest-arm64.apk
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SignalQuest-apk
+          path: dist/SignalQuest-arm64.apk
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [modems, apk]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name SignalQuest-apk
+          gh release create "$GITHUB_REF_NAME" SignalQuest-arm64.apk --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "SignalQuest ${GITHUB_REF_NAME#v}" --generate-notes

@@ -1,0 +1,481 @@
+/// dart:ffi bindings for engine/mobile_api.h.
+library;
+
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+
+const waterfallWidth = 750;
+const waterfallHeight = 160;
+
+/// Audio frequency covered by one waterfall pixel.
+const hzPerPixel = 4.0;
+
+enum EngineState { stopped, receiving, transmitting, tuning }
+
+/// The chosen mode, or a receiver that listens in the automatic mode.
+enum PictureSource { mode, sstv, kgstv }
+
+enum TextKind {
+  rx,
+  tx,
+  control,
+  secondary,
+  status,
+
+  /// The callsign of the station that sends a picture.
+  callsign,
+}
+
+class Mode {
+  const Mode(
+    this.id,
+    this.name,
+    this.group, {
+    this.canTransmit = true,
+    this.adif = '',
+    this.adifSubmode = '',
+  });
+  final int id;
+  final String name;
+  final String group;
+  final bool canTransmit;
+
+  /// ADIF MODE and SUBMODE; empty for modes without contacts.
+  final String adif, adifSubmode;
+}
+
+class PictureData {
+  const PictureData(this.width, this.height, this.rgba);
+  final int width, height;
+  final Uint8List rgba;
+}
+
+/// Stands for a picture in the text of a radiogram.
+const pictureMark = '\x05';
+
+class OutgoingPicture {
+  const OutgoingPicture(
+    this.data, {
+    required this.color,
+    required this.samples,
+  });
+  final PictureData data;
+  final bool color;
+
+  /// Samples per byte: 8, 4 or 2.
+  final int samples;
+}
+
+class TextRun {
+  const TextRun(this.kind, this.text);
+  final TextKind kind;
+  final String text;
+}
+
+const _noSignal = -100;
+
+final class FdStatus extends Struct {
+  @Double()
+  external double frequency;
+  @Double()
+  external double metric;
+  @Double()
+  external double peak;
+  @Int32()
+  external int state;
+  @Int32()
+  external int mode;
+  @Int32()
+  external int bandwidth;
+  @Int32()
+  external int inputOk;
+  @Int32()
+  external int outputOk;
+  @Int32()
+  external int waterfallSeq;
+  @Int32()
+  external int rasterSeq;
+  @Int32()
+  external int pictureSeq;
+  @Int32()
+  external int pictureWidth;
+  @Int32()
+  external int pictureHeight;
+  @Int32()
+  external int savedSeq;
+  @Int32()
+  external int savedWidth;
+  @Int32()
+  external int savedHeight;
+  @Int32()
+  external int cwRxWpm;
+  @Int32()
+  external int txPercent;
+  @Int32()
+  external int savedSource;
+  @Int32()
+  external int pictureCount;
+  @Double()
+  external double snr;
+  @Double()
+  external double txScan;
+}
+
+/// The interface the UI uses, so that widget tests can substitute a fake.
+abstract class Engine {
+  List<Mode> get modes;
+
+  /// Android device ids; 0 is the system default, -1 none.
+  void start(int input, int output);
+  void stop();
+  void setAudioDevices(int input, int output);
+  void setMode(int id);
+  void setFrequency(double hz);
+  void setCallsign(String call);
+
+  /// WEFAX: receive a picture now, or wait for the next one.
+  void fax({required bool receive});
+  void transmit(String text, {required bool end});
+  void tune();
+
+  /// The size of the pictures that a mode sends, or null if it sends none.
+  ({int width, int height})? pictureSize(int mode);
+
+  /// Sends RGBA pixels of that size.
+  void transmitPicture(Uint8List rgba);
+
+  /// Sends [text] with a picture in the place of each [pictureMark]. Only for
+  /// MFSK modes with pictures.
+  void transmitRadiogram(String text, List<OutgoingPicture> pictures);
+  void receive({required bool immediate});
+  void setOption(String name, double value);
+
+  StatusSnapshot status();
+  List<TextRun> readText();
+  Uint8List waterfall();
+
+  /// New Feld Hell columns, each [RasterColumns.height] grey bytes.
+  RasterColumns readRaster();
+  Uint8List picture(int width, int height);
+
+  /// The last complete fax.
+  Uint8List savedPicture(int width, int height);
+}
+
+class RasterColumns {
+  const RasterColumns(this.height, this.bytes);
+  final int height;
+  final Uint8List bytes;
+}
+
+class StatusSnapshot {
+  const StatusSnapshot({
+    this.frequency = 1500,
+    this.metric = 0,
+    this.peak = 0,
+    this.state = EngineState.stopped,
+    this.mode = -1,
+    this.bandwidth = 0,
+    this.inputOk = false,
+    this.outputOk = true,
+    this.waterfallSeq = 0,
+    this.rasterSeq = 0,
+    this.pictureSeq = 0,
+    this.pictureWidth = 0,
+    this.pictureHeight = 0,
+    this.savedSeq = 0,
+    this.savedWidth = 0,
+    this.savedHeight = 0,
+    this.cwRxWpm = 0,
+    this.txPercent = 0,
+    this.txScan = -1,
+    this.savedSource = PictureSource.mode,
+    this.pictureCount = 0,
+    this.snr,
+  });
+  final double frequency, metric, peak;
+  final EngineState state;
+  final int mode, bandwidth;
+  final bool inputOk, outputOk;
+  final int waterfallSeq, rasterSeq, pictureSeq, pictureWidth, pictureHeight;
+  final int savedSeq, savedWidth, savedHeight;
+
+  /// Speed of the received Morse code, 0 while it is not certain.
+  final int cwRxWpm;
+
+  bool get hasSignal => snr != null;
+
+  /// What received the last saved picture.
+  final PictureSource savedSource;
+
+  /// How many pictures have begun.
+  final int pictureCount;
+
+  /// Where in the picture an SSTV transmission is, from 0 at the top to 1, or
+  /// -1.
+  final double txScan;
+
+  /// How much of the picture has been sent.
+  final int txPercent;
+
+  /// Signal-to-noise ratio in dB in 2500 Hz, or null if there is no signal.
+  final double? snr;
+}
+
+class NativeEngine implements Engine {
+  NativeEngine() : _lib = DynamicLibrary.open('libfldigi_mobile.so') {
+    final count = _lib.lookupFunction<Int32 Function(), int Function()>(
+      'FdModeCount',
+    );
+    final id = _lib.lookupFunction<Int32 Function(Int32), int Function(int)>(
+      'FdModeId',
+    );
+    Pointer<Utf8> Function(int) str(String n) =>
+        _lib.lookupFunction<
+          Pointer<Utf8> Function(Int32),
+          Pointer<Utf8> Function(int)
+        >(n);
+    final name = str('FdModeName'), group = str('FdModeGroup');
+    final adif = str('FdModeAdif'), submode = str('FdModeAdifSubmode');
+    final canTransmit = _lib
+        .lookupFunction<Int32 Function(Int32), int Function(int)>(
+          'FdModeCanTransmit',
+        );
+    modes = [
+      for (var i = 0; i < count(); i++)
+        Mode(
+          id(i),
+          name(i).toDartString(),
+          group(i).toDartString(),
+          canTransmit: canTransmit(i) != 0,
+          adif: adif(i).toDartString(),
+          adifSubmode: submode(i).toDartString(),
+        ),
+    ];
+  }
+
+  static const _bufSize = 16384;
+
+  final DynamicLibrary _lib;
+  // These live as long as the process.
+  final _status = calloc<FdStatus>();
+  final _buf = calloc<Uint8>(_bufSize);
+  final _int = calloc<Int32>();
+  final _wf = calloc<Uint8>(waterfallWidth * waterfallHeight * 4);
+
+  @override
+  late final List<Mode> modes;
+
+  void Function() _void(String n) =>
+      _lib.lookupFunction<Void Function(), void Function()>(n);
+  void Function(int) _voidInt(String n) =>
+      _lib.lookupFunction<Void Function(Int32), void Function(int)>(n);
+
+  void Function(int, int) _voidInt2(String n) => _lib
+      .lookupFunction<Void Function(Int32, Int32), void Function(int, int)>(n);
+
+  late final _start = _voidInt2('FdStart');
+  late final _stop = _void('FdStop');
+  late final _setAudio = _voidInt2('FdSetAudioDevices');
+  late final _setMode = _voidInt('FdSetMode');
+  late final _setFrequency = _lib
+      .lookupFunction<Void Function(Double), void Function(double)>(
+        'FdSetFrequency',
+      );
+  late final _fax = _voidInt('FdFax');
+  late final _setCallsign = _lib
+      .lookupFunction<
+        Void Function(Pointer<Utf8>),
+        void Function(Pointer<Utf8>)
+      >('FdSetCallsign');
+  late final _transmit = _lib
+      .lookupFunction<
+        Void Function(Pointer<Utf8>, Int32),
+        void Function(Pointer<Utf8>, int)
+      >('FdTransmit');
+  late final _pictureSize = _lib
+      .lookupFunction<
+        Int32 Function(Int32, Pointer<Int32>, Pointer<Int32>),
+        int Function(int, Pointer<Int32>, Pointer<Int32>)
+      >('FdPictureSize');
+  late final _addPicture = _lib
+      .lookupFunction<
+        Void Function(Pointer<Uint8>, Int32, Int32, Int32, Int32),
+        void Function(Pointer<Uint8>, int, int, int, int)
+      >('FdAddPicture');
+  late final _transmitRadiogram = _lib
+      .lookupFunction<
+        Void Function(Pointer<Utf8>),
+        void Function(Pointer<Utf8>)
+      >('FdTransmitRadiogram');
+  late final _transmitPicture = _pictureReader('FdTransmitPicture');
+  late final _tune = _void('FdTune');
+  late final _receive = _voidInt('FdReceive');
+  late final _setOption = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Utf8>, Double),
+        int Function(Pointer<Utf8>, double)
+      >('FdSetOption');
+  late final _getStatus = _lib
+      .lookupFunction<
+        Void Function(Pointer<FdStatus>),
+        void Function(Pointer<FdStatus>)
+      >('FdGetStatus');
+  late final _readText = _readBuf('FdReadText');
+  late final _readRaster = _readBuf('FdReadRaster');
+  late final _getWaterfall = _lib
+      .lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('FdGetWaterfall');
+  late final _getPicture = _pictureReader('FdGetPicture');
+  late final _getSavedPicture = _pictureReader('FdGetSavedPicture');
+
+  void Function(Pointer<Uint8>, int) _pictureReader(String n) =>
+      _lib.lookupFunction<
+        Void Function(Pointer<Uint8>, Int32),
+        void Function(Pointer<Uint8>, int)
+      >(n);
+
+  int Function(Pointer<Uint8>, int, Pointer<Int32>) _readBuf(String n) =>
+      _lib.lookupFunction<
+        Int32 Function(Pointer<Uint8>, Int32, Pointer<Int32>),
+        int Function(Pointer<Uint8>, int, Pointer<Int32>)
+      >(n);
+
+  @override
+  void start(int input, int output) => _start(input, output);
+  @override
+  void stop() => _stop();
+  @override
+  void setAudioDevices(int input, int output) => _setAudio(input, output);
+  @override
+  void setMode(int id) => _setMode(id);
+  @override
+  void setFrequency(double hz) => _setFrequency(hz);
+  @override
+  void setCallsign(String call) =>
+      using((a) => _setCallsign(call.toNativeUtf8(allocator: a)));
+  @override
+  void fax({required bool receive}) => _fax(receive ? 1 : 0);
+  @override
+  ({int width, int height})? pictureSize(int mode) => using((a) {
+    final size = a<Int32>(2);
+    if (_pictureSize(mode, size, size + 1) == 0) return null;
+    return (width: size[0], height: size[1]);
+  });
+  @override
+  void transmitPicture(Uint8List rgba) => using((a) {
+    final p = a<Uint8>(rgba.length);
+    p.asTypedList(rgba.length).setAll(0, rgba);
+    _transmitPicture(p, rgba.length);
+  });
+  @override
+  void transmitRadiogram(String text, List<OutgoingPicture> pictures) =>
+      using((a) {
+        for (final OutgoingPicture(:data, :color, :samples) in pictures) {
+          final p = a<Uint8>(data.rgba.length);
+          p.asTypedList(data.rgba.length).setAll(0, data.rgba);
+          _addPicture(p, data.width, data.height, color ? 1 : 0, samples);
+        }
+        _transmitRadiogram(text.toNativeUtf8(allocator: a));
+      });
+  @override
+  void tune() => _tune();
+  @override
+  void receive({required bool immediate}) => _receive(immediate ? 1 : 0);
+
+  @override
+  void transmit(String text, {required bool end}) => using((a) {
+    _transmit(text.toNativeUtf8(allocator: a), end ? 1 : 0);
+  });
+
+  @override
+  void setOption(String name, double value) => using((a) {
+    final ok = _setOption(name.toNativeUtf8(allocator: a), value);
+    assert(ok != 0, 'unknown option $name');
+  });
+
+  @override
+  StatusSnapshot status() {
+    _getStatus(_status);
+    final s = _status.ref;
+    return StatusSnapshot(
+      frequency: s.frequency,
+      metric: s.metric,
+      peak: s.peak,
+      state: EngineState.values[s.state],
+      mode: s.mode,
+      bandwidth: s.bandwidth,
+      inputOk: s.inputOk != 0,
+      outputOk: s.outputOk != 0,
+      waterfallSeq: s.waterfallSeq,
+      rasterSeq: s.rasterSeq,
+      pictureSeq: s.pictureSeq,
+      pictureWidth: s.pictureWidth,
+      pictureHeight: s.pictureHeight,
+      savedSeq: s.savedSeq,
+      savedWidth: s.savedWidth,
+      savedHeight: s.savedHeight,
+      cwRxWpm: s.cwRxWpm,
+      txPercent: s.txPercent,
+      txScan: s.txScan,
+      savedSource: PictureSource.values[s.savedSource],
+      pictureCount: s.pictureCount,
+      snr: s.snr <= _noSignal ? null : s.snr,
+    );
+  }
+
+  @override
+  List<TextRun> readText() {
+    final runs = <TextRun>[];
+    int n;
+    while ((n = _readText(_buf, _bufSize, _int)) > 0) {
+      runs.add(
+        TextRun(
+          TextKind.values[_int.value],
+          utf8.decode(_buf.asTypedList(n), allowMalformed: true),
+        ),
+      );
+    }
+    return runs;
+  }
+
+  @override
+  Uint8List waterfall() {
+    _getWaterfall(_wf);
+    return Uint8List.fromList(
+      _wf.asTypedList(waterfallWidth * waterfallHeight * 4),
+    );
+  }
+
+  @override
+  RasterColumns readRaster() {
+    final columns = _readRaster(_buf, _bufSize, _int);
+    final height = _int.value;
+    return RasterColumns(
+      height,
+      Uint8List.fromList(_buf.asTypedList(columns * height)),
+    );
+  }
+
+  @override
+  Uint8List picture(int width, int height) => _read(_getPicture, width, height);
+  @override
+  Uint8List savedPicture(int width, int height) =>
+      _read(_getSavedPicture, width, height);
+
+  Uint8List _read(
+    void Function(Pointer<Uint8>, int) get,
+    int width,
+    int height,
+  ) => using((a) {
+    final size = width * height * 4;
+    final p = a<Uint8>(size);
+    get(p, size);
+    return Uint8List.fromList(p.asTypedList(size));
+  });
+}

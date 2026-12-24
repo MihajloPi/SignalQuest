@@ -1,0 +1,49 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ascii.dart';
+import 'controller.dart';
+import 'engine.dart';
+import 'home.dart';
+import 'licenses.dart';
+import 'logbook.dart';
+import 'platform.dart';
+import 'station_form.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  registerLicenses();
+  final platform = Platform();
+  final controller = Controller(
+    NativeEngine(),
+    platform,
+    await SharedPreferences.getInstance(),
+    Logbook(File('${await platform.filesDir()}/logbook.adi')),
+  );
+  runApp(SignalQuestApp(controller: controller));
+}
+
+class SignalQuestApp extends StatelessWidget {
+  const SignalQuestApp({super.key, required this.controller});
+  final Controller controller;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'SignalQuest',
+    scaffoldMessengerKey: messengerKey,
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: Colors.teal),
+    darkTheme: ThemeData(
+      colorSchemeSeed: Colors.teal,
+      brightness: Brightness.dark,
+    ),
+    home: ListenableBuilder(
+      listenable: controller,
+      builder: (_, _) => controller.needsSetup
+          ? SetupPage(controller: controller)
+          : HomePage(controller: controller),
+    ),
+  );
+}

@@ -1,0 +1,161 @@
+# User guide
+
+## First start
+
+Enter your callsign. Without one the app only receives. The other fields (name,
+QTH, locator, radio, power, antenna) fill in macros and the logbook, and can be
+changed later in **Settings > Station**. Only ASCII characters are accepted,
+because most modes cannot send others.
+
+Allow the microphone when Android asks. Everything received comes through it.
+
+## Connecting a radio
+
+| Connection | What to do |
+| --- | --- |
+| None | Put the phone next to the speaker of the radio. Good for a first try. |
+| Headphone jack | Use a cable for a phone headset (4 contacts) and an attenuator to the radio. |
+| USB-C | Use a USB audio interface or an interface with built-in sound card. |
+
+Choose the input and output in **Settings > Audio**. The app cannot key the
+transmitter: turn on VOX in the radio or the interface.
+
+Set the level with **Settings > Transmit level**. Start low and raise it until
+the radio shows full power without ALC action. Too much audio makes a wide,
+distorted signal. **Tune** sends a steady tone for this.
+
+Turn off sounds and notifications on the phone, or they go on the air too.
+
+## The main screen
+
+From top to bottom:
+
+- **Mode** (tap to change), the audio frequency, files, logbook, settings.
+- **Waterfall**: tap a signal to tune to it. It also shows your own signal while
+  you send.
+- **Level** and **Quality**. Reduce the volume of the radio if the level is at
+  the right end.
+- **Auto**, **SQL** (squelch: hides text when there is no signal), and **REV**
+  when Reverse is on.
+- **SNR** in 2500 Hz bandwidth and messages from the modem.
+- Received text, with received pictures at the place where they arrived. Tap a
+  picture to open it. **Clear** empties the screen; saved pictures stay.
+- The other station's callsign and other details, macros, and the text to send.
+
+## Choosing a mode
+
+The mode menu has four parts: **Text**, **Images**, **Mixed** (text and pictures)
+and **Other** (measuring). [modes.md](modes.md) describes them.
+
+SignalQuest sends an RSID before most modes. Programs such as fldigi use it to
+switch to your mode and frequency by themselves. SignalQuest also reacts to an
+RSID it hears. Both can be turned off in Settings.
+
+### Auto
+
+With **Auto** on, the app waits until it recognizes a signal, decodes it, and
+waits again when the signal is gone. Text modes are recognized by their RSID, so
+stations that do not send one are missed. SSTV and KG-STV are recognized by their
+own start signals. With Auto off, the app listens only in the chosen mode.
+
+### Receiving in the background
+
+Turn on **Settings > Receive in the background**. A notification shows that the
+app is listening and has a **Stop** button. Pictures are saved and announced
+silently. This uses the microphone and more battery all the time. Some phones
+stop background apps to save battery; allow it in the battery settings.
+
+## Sending text
+
+Type in the box and press **Send**, or tap a macro. **Stop** ends the
+transmission.
+
+Change macros in **Settings > Macros**. These tags are replaced when sending:
+
+| Tag | Becomes |
+| --- | --- |
+| `<MYCALL>` `<MYOP>` `<MYNAME>` | Your callsign, operator callsign, name |
+| `<MYRIG>` `<TX_PWR>` `<MYANT>` | Your radio, power, antenna |
+| `<MYQTH>` `<MYLOC>` | Your place, your locator |
+| `<MYSTATE>` `<MYCOUNTRY>` `<MYCOUNTY>` | More about your place |
+| `<CALL>` `<NAME>` `<QTH>` `<LOC>` | The other station |
+| `<RST>` `<MYRST>` | The report you send, the report you got |
+| `<MODE>` `<FREQ>` `<ZDT>` | Mode, radio frequency, UTC date and time |
+| `<WX>` | The weather at your place |
+
+**Settings > Send QTH as** chooses whether macros send the place, such as
+`15km SE from Nis`, the locator, or both.
+
+### CW speed
+
+Buttons on the main screen change the speed from 5 to 60 WPM. With **Match** on,
+the app measures the speed of the received station and sends at the same speed.
+
+## Pictures
+
+Choose an SSTV or KG-STV mode. The screen has an **RX** and a **TX** side.
+
+1. On the TX side take a photo, choose one from the gallery, or use a plain
+   background.
+2. **Edit** changes the crop, rotation, brightness, contrast and colour, and puts
+   text on the picture: your callsign, the other callsign, the report, your QTH
+   or any text of your own. Drag texts to move them.
+3. **Layouts** puts a set of texts on the picture at once. Save your own set as a
+   layout to use it again with the next station.
+4. **Send**. In SSTV a line moves over the picture and shows the progress.
+
+Received and sent pictures are saved in the app (**Pictures**) and in the phone's
+gallery, in `Pictures/SignalQuest`. Deleting one in the app keeps the copy in the
+gallery.
+
+## Radiograms
+
+A radiogram is text with pictures in between, as sent by Shortwave Radiogram.
+Choose MFSK-16, 32, 64 or 128 and open **Radiogram**. Add texts and pictures in
+the order you want and send. The page shows how long it will take; small pictures
+save a lot of time.
+
+## Files
+
+**Files** (paper clip) sends a file of up to 64 KB as text with error correction.
+The page shows the time for the chosen mode. The other station needs SignalQuest,
+in the same mode. Turn off its squelch if the signal is weak. More redundancy
+restores more lost lines but takes longer. If a part is missing at the end, send
+the file again: the receiver keeps what it has.
+
+Do not open files from people you do not trust, as with any download.
+
+Check the rules in your country: amateur stations usually may not send encrypted
+or coded messages that hide their meaning. The format is
+[documented](file-transfer.md), and it is not encryption.
+
+## Position, satellites and map
+
+**Settings > Find my location** gives the position from the mobile network first,
+then from satellites when they are received. **Use** fills in your locator and the
+nearest town. The **Sky** page shows satellites and turns with the phone; the
+**Signals** page shows their strength. The filter chooses the systems.
+
+The map, on the main screen and in the logbook, draws the line to the other
+station on a globe or a flat map with distance and bearing for the short and the
+long path. It needs the other station's locator.
+
+## Logbook
+
+**Log this contact** takes over the callsign, reports, mode, frequency and time.
+**Export ADIF** in the logbook writes a file for other logging programs.
+
+## Weather
+
+`<WX>` needs a free API key from [OpenWeather](https://openweathermap.org),
+entered in **Settings > Weather**, and an internet connection.
+
+## When nothing is decoded
+
+- Is the signal in the waterfall, and is the frequency line on it?
+- Is the mode right? Try **Auto**, or compare the width with
+  [other modes](modes.md).
+- Is **REV** shown? Turn it off, unless the radio is on the other sideband.
+- Turn **SQL** off for weak signals.
+- Through the air, echoes in the room disturb some frequencies. Move the phone
+  closer, change the frequency, or use a cable.

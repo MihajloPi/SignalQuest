@@ -1,0 +1,155 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+
+/// Where the sound goes in or out.
+enum AudioPort {
+  auto('Automatic'),
+  phone('Phone'),
+  jack('Headphone jack'),
+  usb('USB-C');
+
+  const AudioPort(this.label);
+  final String label;
+}
+
+/// A connected sound device. [id] changes every time it is plugged in.
+class AudioDevice {
+  const AudioDevice(this.id, this.port, this.name, {required this.input});
+  final int id;
+  final AudioPort port;
+  final String name;
+  final bool input;
+}
+
+/// The device to use for [port], or null if it is not connected. Automatic
+/// prefers what is plugged in: that is where the radio is.
+AudioDevice? findDevice(
+  List<AudioDevice> devices,
+  AudioPort port, {
+  required bool input,
+}) {
+  final ports = port == AudioPort.auto
+      ? const [AudioPort.usb, AudioPort.jack, AudioPort.phone]
+      : [port];
+  for (final p in ports) {
+    for (final d in devices) {
+      if (d.input == input && d.port == p) return d;
+    }
+  }
+  return null;
+}
+
+/// Android facilities implemented in MainActivity.kt.
+class Platform {
+  static const _channel = MethodChannel('org.fldigi/platform');
+
+  /// Asks for the microphone permission if needed; true when granted.
+  Future<bool> requestMicrophone() async =>
+      await _channel.invokeMethod<bool>('requestMicrophone') ?? false;
+
+  /// Calls [devicesChanged] whenever a sound device is plugged in or removed,
+  /// and [receptionStopped] when the user stops it with the notification.
+  void listen({
+    required void Function() devicesChanged,
+    required void Function() receptionStopped,
+  }) => _channel.setMethodCallHandler((call) async {
+    switch (call.method) {
+      case 'audioDevicesChanged':
+        devicesChanged();
+      case 'receptionStopped':
+        receptionStopped();
+    }
+  });
+
+  /// Keeps the microphone in use when the app leaves the screen, with [text]
+  /// in a notification. Only possible while the app is on the screen.
+  Future<bool> startReception(String text) async =>
+      await _channel.invokeMethod<bool>('startReception', text) ?? false;
+
+  Future<void> updateReception(String text) =>
+      _channel.invokeMethod('updateReception', text);
+
+  Future<void> stopReception() => _channel.invokeMethod('stopReception');
+
+  Future<void> notifyPicture(String text, Uint8List png) =>
+      _channel.invokeMethod('notifyPicture', {'text': text, 'png': png});
+
+  Future<List<AudioDevice>> audioDevices() async {
+    final list =
+        await _channel.invokeListMethod<Map<Object?, Object?>>(
+          'audioDevices',
+        ) ??
+        const [];
+    return [
+      for (final d in list)
+        AudioDevice(
+          d['id'] as int,
+          AudioPort.values.byName(d['port'] as String),
+          d['name'] as String,
+          input: d['input'] as bool,
+        ),
+    ];
+  }
+
+  /// The app's private directory.
+  Future<String> filesDir() async =>
+      (await _channel.invokeMethod<String>('filesDir'))!;
+
+  /// Lets the user choose where to save a file; false if cancelled.
+  Future<bool> saveFile(String name, Uint8List bytes) async =>
+      await _channel.invokeMethod<bool>('saveFile', {
+        'name': name,
+        'bytes': bytes,
+      }) ??
+      false;
+
+  /// Offers a file to other apps.
+  Future<void> shareFile(
+    String name,
+    Uint8List bytes, {
+    String type = 'application/octet-stream',
+  }) => _channel.invokeMethod('shareFile', {
+    'name': name,
+    'bytes': bytes,
+    'type': type,
+  });
+
+  /// Lets the user choose a picture; null if cancelled.
+  Future<Uint8List?> pickPicture() =>
+      _channel.invokeMethod<Uint8List>('pickPicture');
+
+  /// Lets the user choose any file; null if cancelled. Throws a
+  /// [PlatformException] if it is larger than [maxSize].
+  Future<({String name, Uint8List bytes})?> pickFile(int maxSize) async {
+    final file = await _channel.invokeMapMethod<String, Object?>('pickFile', {
+      'maxSize': maxSize,
+    });
+    if (file == null) return null;
+    return (name: file['name']! as String, bytes: file['bytes']! as Uint8List);
+  }
+
+  /// Takes a photo with the camera app; null if cancelled.
+  Future<Uint8List?> takePicture() =>
+      _channel.invokeMethod<Uint8List>('takePicture');
+
+  Future<Uint8List> encodePng(Uint8List rgba, int width, int height) async {
+    final decoded = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      rgba,
+      width,
+      height,
+      ui.PixelFormat.rgba8888,
+      decoded.complete,
+    );
+    final image = await decoded.future;
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return png!.buffer.asUint8List();
+  }
+
+  /// Saves a PNG in the gallery (Pictures/SignalQuest).
+  Future<void> savePicture(String name, Uint8List png) =>
+      _channel.invokeMethod('savePicture', {'name': name, 'png': png});
+}

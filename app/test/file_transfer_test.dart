@@ -1,0 +1,145 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:fldigi_mobile/file_transfer.dart';
+import 'package:fldigi_mobile/reed_solomon.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Uint8List _random(int size, int seed) {
+  final random = Random(seed);
+  return Uint8List.fromList([
+    for (var i = 0; i < size; i++) random.nextInt(256),
+  ]);
+}
+
+void main() {
+  group('Reed-Solomon', () {
+    test('has the parity of a known example', () {
+      // The QR code example of ISO/IEC 18004, "01234567" in version 1-M.
+      expect(
+        rsParity([
+          0x10, 0x20, 0x0c, 0x56, 0x61, 0x80, 0xec, 0x11, //
+          0xec, 0x11, 0xec, 0x11, 0xec, 0x11, 0xec, 0x11,
+        ], 10),
+        [0xa5, 0x24, 0xd4, 0xc1, 0xed, 0x36, 0xc7, 0x87, 0x2c, 0x55],
+      );
+    });
+
+    test('corrects every mixture of errors and erasures it can', () {
+      final random = Random(1);
+      for (var round = 0; round < 3000; round++) {
+        final parity = 2 + random.nextInt(30);
+        final data = _random(1 + random.nextInt(200), round);
+        final good = Uint8List.fromList([...data, ...rsParity(data, parity)]);
+        final bad = Uint8List.fromList(good);
+        final places = List.generate(good.length, (i) => i)..shuffle(random);
+        final erasures = min(random.nextInt(parity + 1), good.length);
+        final errors = min((parity - erasures) ~/ 2, good.length - erasures);
+        for (final p in places.take(erasures)) {
+          bad[p] = random.nextInt(256);
+        }
+        for (final p in places.skip(erasures).take(errors)) {
+          bad[p] ^= 1 + random.nextInt(255);
+        }
+        expect(
+          rsCorrect(bad, parity, places.take(erasures).toList()),
+          isTrue,
+          reason: 'round $round: $errors errors, $erasures erasures',
+        );
+        expect(bad, good);
+      }
+    });
+  });
+
+  group('file transfer', () {
+    TransferredFile? receive(String text) {
+      final receiver = FileReceiver();
+      TransferredFile? file;
+      // In small pieces, as the modem delivers it.
+      for (var i = 0; i < text.length; i += 7) {
+        for (final f in receiver.add(
+          text.substring(i, min(i + 7, text.length)),
+        )) {
+          expect(file, isNull, reason: 'delivered twice');
+          file = f;
+        }
+      }
+      return file;
+    }
+
+    test('returns the same file for all sizes', () {
+      for (final size in [0, 1, 28, 29, 30, 500, 7000, maxFileSize]) {
+        final bytes = _random(size, size);
+        final file = receive(
+          'noise ${encodeFile('a b.bin', bytes, redundancy: 0.25)} more',
+        );
+        expect(file?.name, 'a b.bin', reason: '$size bytes');
+        expect(file?.bytes, bytes);
+      }
+    });
+
+    test('compresses text', () {
+      final bytes = Uint8List.fromList(('CQ DE N0CALL ' * 200).codeUnits);
+      final text = encodeFile('log.txt', bytes, redundancy: 0.1);
+      expect(text.length, lessThan(bytes.length / 2));
+      expect(receive(text)?.bytes, bytes);
+    });
+
+    test('survives wrong, missing and additional characters', () {
+      final bytes = _random(3000, 5);
+      final text = encodeFile('x.jpg', bytes, redundancy: 0.5);
+      final random = Random(2);
+      final damaged = StringBuffer();
+      for (final c in text.split('')) {
+        final dice = random.nextDouble();
+        if (dice < 0.02) {
+          damaged.writeCharCode(32 + random.nextInt(95));
+        } else if (dice < 0.023) {
+          continue;
+        } else if (dice < 0.026) {
+          damaged.write('$c${c}x');
+        } else {
+          damaged.write(c);
+        }
+      }
+      expect(receive(damaged.toString())?.bytes, bytes);
+    });
+
+    test('survives a fade as long as the redundancy', () {
+      final bytes = _random(6000, 6);
+      final text = encodeFile('x', bytes, redundancy: 0.5);
+      final gap = (text.length * 0.3).round();
+      for (final start in [0, 3000, text.length - gap]) {
+        expect(
+          receive(text.replaceRange(start, start + gap, ''))?.bytes,
+          bytes,
+          reason: 'gap at $start',
+        );
+      }
+    });
+
+    test('a second try completes the first one', () {
+      final bytes = _random(3000, 7);
+      final text = encodeFile('x', bytes, redundancy: 0.1);
+      final half = text.length ~/ 2;
+      expect(receive(text.substring(0, half)), isNull);
+      expect(
+        receive(text.substring(0, half) + text.substring(half - 500))?.bytes,
+        bytes,
+      );
+    });
+
+    test('rejects what is not a file', () {
+      final random = Random(3);
+      final noise = String.fromCharCodes([
+        for (var i = 0; i < 200000; i++) 32 + random.nextInt(95),
+      ]);
+      expect(receive(noise), isNull);
+    });
+
+    test('does not keep directories in the name', () {
+      final text = encodeFile('../../etc/x', _random(5, 1), redundancy: 1);
+      expect(receive(text)?.name, isNot(contains('/')));
+    });
+  });
+}

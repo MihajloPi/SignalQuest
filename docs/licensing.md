@@ -1,0 +1,80 @@
+# Licensing
+
+This is a practical overview, not legal advice.
+
+## The licence of SignalQuest
+
+SignalQuest as a whole is under the **GNU General Public License, version 3 or
+later** ([LICENSE](../LICENSE)). This is not a free choice: it contains the
+modems of fldigi, which are under this licence, so every program built from them
+must be too.
+
+You may use, change, share and sell it. If you give the app to anybody, you must
+also give them the source code of that version under the same licence.
+
+## Included work
+
+| Work | Where | Licence | Text |
+| --- | --- | --- | --- |
+| [fldigi](https://sourceforge.net/projects/fldigi/) 4.2.13, Dave Freese W1HKJ and [others](../fldigi/AUTHORS) | `fldigi/` | GPL-3.0-or-later (a few files GPL-2.0-or-later or LGPL-3.0-or-later) | [GPL-3.0](../app/assets/licenses/GPL-3.0.txt) |
+| MMSSTV modem, Makoto Mori JE3HHT and Nobuyuki Oba | `engine/third_party/mmsstv/` | LGPL-3.0-or-later | [LGPL-3.0](../app/assets/licenses/LGPL-3.0.txt) |
+| [Open KG-STV](https://github.com/MihajloPi/open-kgstv), ported to C++ | `engine/kgstv/` | MIT | [text](../app/assets/licenses/open-kgstv.txt) |
+| tiniconv | `fldigi/src/libtiniconv/` | LGPL-2.0-only | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
+| Locator functions of Hamlib | `fldigi/src/misc/locator.cxx` | LGPL-2.0-or-later | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
+| SCAMP protocol, Daniel Marks | `fldigi/src/scamp/scamp_protocol.cxx` | zlib-style | [text](../app/assets/licenses/scamp.txt) |
+| PortAudio ring buffer, Ross Bencina and Phil Burk | `fldigi/src/include/ringbuffer.h` | MIT | [text](../app/assets/licenses/portaudio-ringbuffer.txt) |
+| [libsamplerate](https://github.com/libsndfile/libsamplerate) 0.2.2 | downloaded by CMake | BSD-2-Clause | [text](../app/assets/licenses/libsamplerate.txt) |
+| LLVM libc++ (Android NDK) | linked into the native library | Apache-2.0 with LLVM exception | [text](../app/assets/licenses/llvm-libcxx.txt) |
+| Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
+| [GeoNames](https://www.geonames.org) cities | `app/assets/cities.tsv` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |
+| [Natural Earth](https://www.naturalearthdata.com) map | `app/assets/world.txt` | public domain | [notice](../app/assets/licenses/data.txt) |
+
+tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
+licence lets anybody use it under any later version of the ordinary GPL, so it
+fits in a GPL-3 program.
+
+The files of the SignalQuest app and engine that name no licence are under the
+GPL, version 3 or later.
+
+## What must be in place to publish
+
+| Requirement | Reason | Status |
+| --- | --- | --- |
+| Full GPL text with the source | GPL section 4 | `LICENSE` |
+| Source of every published APK available to everyone who can get the APK | GPL section 6 | Public repository, with a tag per release |
+| Licences and copyright notices inside the app | GPL, LGPL, BSD, MIT, Apache | Settings > SignalQuest |
+| "No warranty" and "free software" shown in the app | GPL section 5d | Settings > SignalQuest |
+| Statement that fldigi and MMSSTV were changed, and when | GPL and LGPL | Below |
+| Naming GeoNames, its licence and the changes | CC BY 4.0 | In the app and here |
+| Naming OpenWeather where its data is used | OpenWeather's terms | In the app; check the terms of your plan |
+
+If the repository is private, you must still give the source to everybody who
+receives the APK. Publishing in a store does not change these duties, and no
+extra terms may restrict them.
+
+Not needed: a licence from the authors of the modes. fldigi, MMSSTV and Open
+KG-STV already allow this use under the conditions above.
+
+## Changes to included work
+
+Made in December 2026 for SignalQuest:
+
+- **fldigi 4.2.13**, commit `e7c3ab37`: only the files needed by the modems are
+  included. Parts that use the desktop windows are left out with
+  `#ifdef FLDIGI_HEADLESS` in `cw.cxx`, `feld.cxx`, `fmt.cxx`, `fsq.cxx`,
+  `globals.cxx`, `ifkp.cxx`, `mfsk.cxx`, `rsid.cxx`, `thor.cxx`, `fl_digi.h`,
+  `globals.h`, `logbook.h`, `qrunner.h` and `waterfall.h`. `scamp_protocol.h`
+  includes `stdint.h`.
+- **MMSSTV**: only the modem and its filters are included, without the Windows
+  interface, repeater, scopes and notch filters. Memory is set to zero at the
+  start and released correctly. The files are reformatted.
+- **Open KG-STV**: rewritten from Python in C++.
+
+## Name and logo
+
+The SignalQuest name and logo were supplied by the owner of this project. The GPL
+covers copyright and gives no right to use a name as a trademark. Whether the
+name is free to use as a trademark has not been checked.
+
+fldigi, MMSSTV and KG-STV are named only to say where the code and modes come
+from.
