@@ -5,6 +5,8 @@
   <a href="docs/video/signalquest-teaser.mp4">Watch the teaser with sound</a> (83 s; long transmissions are sped up)
 </p>
 
+<p align="center"><a href="https://ko-fi.com/mihajlopi">☕ Support SignalQuest on Ko-fi</a></p>
+
 # SignalQuest
 
 Digital modes for amateur radio on Android phones and tablets: text, pictures, radiograms
@@ -118,6 +120,11 @@ most countries.
 - There is no PTT or rig control. Use VOX on the radio or the interface.
 - Not tested with a real radio, a USB audio interface or a wired headset yet.
 - Tested on one phone (Android 17) and one tablet (Android 14).
+
+## Support
+
+SignalQuest is free. If it is useful to you, you can support its development on
+[Ko-fi](https://ko-fi.com/mihajlopi). Thank you, and 73!
 
 ## Licence
 
