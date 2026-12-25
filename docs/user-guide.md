@@ -52,7 +52,7 @@ From top to bottom:
 - **Glass**: translucent panels on a dark gradient.
 
 **Waterfall colors** offers the color maps of SDR++, each with its author, besides
-the one of SignalQuest. A change also recolors what is already on the screen.
+the one of SignalQuest. The default is Classic by Youssef Touil. A change also recolors what is already on the screen.
 
 ## Choosing a mode
 

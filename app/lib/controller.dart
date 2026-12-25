@@ -951,7 +951,7 @@ class Controller extends ChangeNotifier {
     prefs.setString('look', value.name);
   }
 
-  final waterfallColors = ValueNotifier(WaterfallColors.standard);
+  final waterfallColors = ValueNotifier(WaterfallColors.signalQuest);
 
   void setWaterfallColors(WaterfallColors colors) {
     waterfallColors.value = colors;
@@ -961,9 +961,14 @@ class Controller extends ChangeNotifier {
   }
 
   Future<void> _restoreWaterfallColors() async {
-    final id = prefs.getString('waterfall_colors') ?? '';
+    String saved() =>
+        prefs.getString('waterfall_colors') ?? WaterfallColors.defaultId;
+    final id = saved();
     if (id == waterfallColors.value.id) return;
-    waterfallColors.value = await WaterfallColors.load(id);
+    final colors = await WaterfallColors.load(id);
+    // Others may have been chosen while the file was read.
+    if (id != saved()) return;
+    waterfallColors.value = colors;
     engine.setWaterfallColors(waterfallColors.value.palette);
     unawaited(waterfall.update(status.waterfallSeq, all: true));
   }

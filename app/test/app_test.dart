@@ -1735,6 +1735,8 @@ void main() {
 
   test('the color maps of SDR++ are read', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // A file being read by a finished test would never arrive.
+    rootBundle.clear();
     for (final id in WaterfallColors.files) {
       final map = await WaterfallColors.load(id);
       expect(map.name, isNotEmpty);
@@ -1745,8 +1747,32 @@ void main() {
       expect(bytes.take(3), [first.r, first.g, first.b].map((v) => 255 * v));
       expect(bytes.skip(765), [last.r, last.g, last.b].map((v) => 255 * v));
     }
-    expect(WaterfallColors.standard.palette.take(3), [0, 0, 24]);
+    expect(WaterfallColors.signalQuest.palette.take(3), [0, 0, 24]);
   });
+
+  for (final (saved, name, blue) in [
+    (null, 'Classic', 0x20),
+    ('', 'SignalQuest', 24),
+    ('magma', 'Magma', null),
+  ]) {
+    testWidgets('waterfall colors at the start: $name', (tester) async {
+      await launch(
+        tester,
+        prefs: {'setup_skipped': true, 'waterfall_colors': ?saved},
+      );
+      // The color map is read from a file, outside of the time of the test.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump();
+      }
+      expect(controller.waterfallColors.value.name, name);
+      expect(engine.palette, controller.waterfallColors.value.palette);
+      if (blue != null) expect(engine.palette.take(3), [0, 0, blue]);
+      await finish(tester);
+    });
+  }
 
   testWidgets('waterfall colors are chosen with their author', (tester) async {
     await launch(tester);

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - "Support the developer" in the settings of the version from GitHub
+- The waterfall has the Classic colors by Youssef Touil unless others were chosen
 
 ## 1.0.2 - 2026-12-25
 

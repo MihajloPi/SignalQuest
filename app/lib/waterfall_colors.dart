@@ -32,7 +32,11 @@ class WaterfallColors {
     );
   }
 
-  static const standard = WaterfallColors('', 'SignalQuest', null, [
+  /// The color map of a new installation: Classic, by Youssef Touil.
+  static const defaultId = 'classic';
+
+  /// The only color map that is not in a file.
+  static const signalQuest = WaterfallColors('', 'SignalQuest', null, [
     Color(0xff000018),
     Color(0xff00206e),
     Color(0xff0082be),
@@ -64,7 +68,7 @@ class WaterfallColors {
           id,
           await rootBundle.loadString('assets/waterfall/$id.json'),
         )
-      : standard;
+      : signalQuest;
 
   final String id, name;
   final String? author;
@@ -106,7 +110,7 @@ class WaterfallColorsPreview extends StatelessWidget {
 
 Future<void> chooseWaterfallColors(BuildContext context, Controller c) async {
   final all = [
-    WaterfallColors.standard,
+    WaterfallColors.signalQuest,
     ...await Future.wait(WaterfallColors.files.map(WaterfallColors.load)),
   ];
   if (!context.mounted) return;
