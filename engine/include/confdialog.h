@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless replacement for the generated configuration dialog. The modems
 // mirror a few settings into its widgets; those writes go nowhere here.
 #ifndef FLDIGI_HEADLESS_INCLUDE_CONFDIALOG_H_

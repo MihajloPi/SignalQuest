@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -10,6 +13,7 @@ import 'package:fldigi_mobile/home.dart';
 import 'package:fldigi_mobile/licenses.dart';
 import 'package:fldigi_mobile/logbook.dart';
 import 'package:fldigi_mobile/weather.dart';
+import 'package:fldigi_mobile/weather_sheet.dart';
 import 'package:fldigi_mobile/positioning.dart';
 import 'package:fldigi_mobile/mode_picker.dart';
 import 'package:fldigi_mobile/locator.dart';
@@ -104,6 +108,15 @@ class FakeEngine implements Engine {
   Uint8List picture(int width, int height) => Uint8List(width * height * 4);
   @override
   Uint8List savedPicture(int width, int height) => picture(width, height);
+  @override
+  Future<JpegFile?> makeJpeg(
+    PictureData picture, {
+    required int maxBytes,
+    required bool progressive,
+  }) async {
+    calls.add('jpeg ${picture.width} $maxBytes $progressive');
+    return JpegFile(Uint8List(maxBytes ~/ 2), 40, 30);
+  }
 }
 
 class FakePlatform extends Platform {
@@ -147,10 +160,9 @@ class FakePlatform extends Platform {
 
   final files = <String, String>{};
   final pictures = <String>[];
-  ({String name, Uint8List bytes})? picked;
+  PickedFile? picked;
   @override
-  Future<({String name, Uint8List bytes})?> pickFile(int maxSize) async =>
-      picked;
+  Future<PickedFile?> pickFile(int maxSize) async => picked;
 
   @override
   Future<bool> saveFile(String name, Uint8List bytes) async {
@@ -183,10 +195,17 @@ class FakeWeather extends WeatherService {
   int fetches = 0;
   WeatherException? error;
   @override
-  Future<String> fetch(GeoPoint point, String apiKey) async {
+  Future<WeatherReport> fetch(GeoPoint point, String apiKey) async {
     fetches++;
     if (error case final e?) throw e;
-    return 'clear sky, 12C';
+    return const WeatherReport(
+      text: 'clear sky, 12C',
+      description: 'clear sky',
+      icon: '01n',
+      temperature: 12.4,
+      windSpeed: 4,
+      windDirection: 320,
+    );
   }
 }
 
@@ -729,6 +748,54 @@ void main() {
     expect(describeWeather(const {}), '');
   });
 
+  test('a report has a picture for every kind of weather', () {
+    final report = WeatherReport.fromJson(const {
+      'weather': [
+        {'description': 'light rain', 'icon': '10d'},
+      ],
+      'main': {'temp': 4.99, 'feels_like': 1.78},
+      'dt': 1798200708,
+    });
+    expect(report.icon, '10d');
+    expect(report.temperature, 4.99);
+    expect(report.time!.toUtc().year, 2026);
+    expect(WeatherReport.fromJson(const {}).temperature, isNull);
+    expect(weatherIcon('01d'), Icons.sunny);
+    expect(weatherIcon('01n'), Icons.bedtime);
+    expect(weatherIcon('13n'), Icons.ac_unit);
+    expect(weatherIcon(''), Icons.cloud);
+  });
+
+  testWidgets('shows the weather with the nearest city', (tester) async {
+    await launch(tester);
+    controller
+      ..setStation('myloc', 'KN03wh')
+      ..setWeatherKey('0a' * 16);
+    await tester.runAsync(controller.cities);
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    final button = find.text('Show the weather now');
+    await tester.scrollUntilVisible(
+      button,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(button);
+    await settle(tester);
+    await tester.tap(button);
+    await settle(tester);
+    // The list of cities was loaded in real time and answers there.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await settle(tester);
+    expect(find.text('12\u00b0C'), findsOne);
+    expect(find.text('Clear sky'), findsOne);
+    expect(find.byIcon(Icons.bedtime), findsOne);
+    expect(find.text('4 m/s NW'), findsOne);
+    final place = tester.widget<Text>(find.byKey(const Key('weather place')));
+    expect(place.data, contains('Nis'));
+    await finish(tester);
+  });
+
   test('modes are divided by what they carry', () {
     ModeKind kind(String group) => ModeKind.of(Mode(1, '', group));
     expect(kind('PSK'), ModeKind.text);
@@ -897,6 +964,12 @@ void main() {
     await tap();
     expect(find.textContaining('API key'), findsOne);
     controller.setWeatherKey('key');
+    await tap();
+    expect(find.textContaining('has 32 characters'), findsOne);
+    controller.setWeatherKey(' ${'0a' * 8} ${'1b' * 8}\n');
+    expect(controller.weatherKey, '0a' * 8 + '1b' * 8);
+    controller.setWeatherKey('https://x/y?appid=${'0a' * 16}&units=metric');
+    expect(controller.weatherKey, '0a' * 16);
     weather.error = const WeatherException('no network');
     await tap();
     expect(find.text('no network'), findsOne);
@@ -973,17 +1046,17 @@ void main() {
   testWidgets('a file is sent in the chosen mode and received', (tester) async {
     await launch(tester);
     controller.setStation('mycall', 'N0CALL');
-    platform.picked = (name: 'a.txt', bytes: utf8.encode('Zdravo!'));
+    platform.picked = PickedFile('a.txt', utf8.encode('Zdravo!'));
     await tester.tap(find.byTooltip('Files'));
     await settle(tester);
-    await tester.tap(find.textContaining('Choose a file'));
+    await tester.tap(find.textContaining('Choose a photo'));
     await settle(tester);
     expect(find.textContaining('a.txt, 7 bytes'), findsOne);
     expect(find.textContaining('Takes about'), findsOne);
     await tester.tap(find.byKey(const Key('send file')));
     await tester.pump();
     final sent = engine.calls.last;
-    expect(sent, startsWith('tx de N0CALL file a.txt\n'));
+    expect(sent, startsWith('tx de N0CALL file a.txt 7 bytes\n'));
 
     // The echo moves the progress bar and stays out of the log.
     engine.next = const StatusSnapshot(
@@ -993,6 +1066,13 @@ void main() {
     engine.text.add(TextRun(TextKind.tx, sent.substring(3, sent.length ~/ 2)));
     await tester.pump(const Duration(milliseconds: 100));
     expect(controller.outgoing!.progress, closeTo(0.5, 0.05));
+    // The waterfall runs, but touching it does not change the frequency.
+    final waterfall = find.bySemanticsLabel('Waterfall, tap to tune');
+    expect(waterfall, findsOne);
+    final calls = engine.calls.length;
+    await tester.tap(waterfall, warnIfMissed: false);
+    await tester.pump();
+    expect(engine.calls.length, calls);
     expect(controller.log, isEmpty);
     engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 1);
     await tester.pump(const Duration(milliseconds: 100));
@@ -1004,7 +1084,70 @@ void main() {
     expect(file.name, 'a.txt');
     expect(file.file.readAsStringSync(), 'Zdravo!');
     await settle(tester);
-    expect(find.text('a.txt'), findsOne);
+    expect(find.widgetWithText(ListTile, 'a.txt'), findsOne);
+    expect(find.byKey(const Key('incoming name')), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('a large photo is sent as JPEG', (tester) async {
+    await launch(tester);
+    controller.setStation('mycall', 'N0CALL');
+    platform.picked = PickedFile(
+      'IMG 1.HEIC',
+      null,
+      PictureData(400, 300, Uint8List(400 * 300 * 4)),
+    );
+    await tester.tap(find.byTooltip('Files'));
+    await settle(tester);
+    await tester.tap(find.textContaining('Choose a photo'));
+    await settle(tester);
+    expect(engine.calls.last, 'jpeg 400 32768 true');
+    expect(find.text('IMG 1.jpg, 16384 bytes'), findsOne);
+    expect(find.text('40 x 30 pixels, 16384 bytes'), findsOne);
+    // It is too large to be sent as it is.
+    await tester.tap(find.text('JPEG up to 32 KB'));
+    await settle(tester);
+    expect(find.textContaining('As it is'), findsNothing);
+    await tester.tap(find.text('JPEG up to 8 KB').last);
+    await settle(tester);
+    expect(engine.calls.last, 'jpeg 400 8192 true');
+    await tester.tap(find.byKey(const Key('progressive')));
+    await settle(tester);
+    expect(engine.calls.last, 'jpeg 400 8192 false');
+    await tester.ensureVisible(find.byKey(const Key('send file')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('send file')));
+    await tester.pump();
+    expect(
+      engine.calls.last,
+      startsWith('tx de N0CALL file IMG 1.jpg 4096 bytes\n'),
+    );
+    await finish(tester);
+  });
+
+  testWidgets('a file whose sending does not start is given up', (
+    tester,
+  ) async {
+    await launch(tester);
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 1);
+    controller.sendFile('a.txt', 'text', 4);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.outgoing, isNotNull);
+
+    // Stop works although nothing is on the air.
+    controller.stopTransmitting();
+    expect(engine.calls.last, 'rx true');
+    expect(controller.outgoing, isNull);
+
+    controller.sendFile('a.txt', 'text', 4);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.outgoing, isNull);
+    expect(controller.fileError, contains('a.txt was not sent'));
+
+    controller.sendFile('a.txt', 'text', 4);
+    expect(controller.fileError, isEmpty);
     await finish(tester);
   });
 
@@ -1336,4 +1479,31 @@ void main() {
     expect(describeDuration(200), '3 min');
     expect(describeDuration(3900), '1 h 5 min');
   });
+
+  for (final size in const [Size(1280, 800), Size(800, 1280)]) {
+    testWidgets('fits a tablet of $size', (tester) async {
+      await launch(tester);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await settle(tester);
+      expect(find.byKey(const Key('send')), findsOne);
+      for (final page in ['Files', 'Logbook', 'Settings', 'Map']) {
+        await tester.tap(find.byTooltip(page));
+        await settle(tester);
+        expect(tester.takeException(), isNull, reason: page);
+        await tester.pageBack();
+        await settle(tester);
+      }
+      // The keyboard leaves less room.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+      await settle(tester);
+      tester.view.resetViewInsets();
+      for (final mode in [2, 7]) {
+        engine.next = StatusSnapshot(state: EngineState.receiving, mode: mode);
+        await settle(tester);
+        expect(tester.takeException(), isNull, reason: 'mode $mode');
+      }
+      await finish(tester);
+    });
+  }
 }

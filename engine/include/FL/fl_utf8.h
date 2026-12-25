@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include <stdio.h>
 #include <unistd.h>
 #define fl_fopen fopen

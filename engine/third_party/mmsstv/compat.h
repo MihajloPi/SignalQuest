@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // The few Windows and MMSSTV names that the MMSSTV modem sources use.
 #ifndef FLDIGI_HEADLESS_SSTV_COMPAT_H
 #define FLDIGI_HEADLESS_SSTV_COMPAT_H

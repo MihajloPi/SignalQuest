@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // No-op stand-ins for the few FLTK names that leak into modem headers.
 //
 // They let the modem sources compile unmodified without FLTK. Nothing here

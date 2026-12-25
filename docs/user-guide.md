@@ -123,6 +123,23 @@ in the same mode. Turn off its squelch if the signal is weak. More redundancy
 restores more lost lines but takes longer. If a part is missing at the end, send
 the file again: the receiver keeps what it has.
 
+**Photos** of any size and any format that the phone can open are made into JPEG
+files of 8 to 64 KB. A **progressive** file shows the whole photo early and
+becomes sharper while the rest arrives; the other kind appears from top to bottom.
+
+While a file arrives, the page shows its name, the callsign of the sender and how
+many lines have come. **Base64** is the text as it is received; **Preview** shows
+the beginning of a text or picture before the rest is there. The type is judged
+by the end of the file name.
+
+**Which mode?** From the speaker of a phone to a microphone in the same room,
+these passed a test: BPSK-500 (the fastest, about 52 characters/s), 8PSK-250F,
+PSK-500R, MFSK-128, MFSK-64 and MT63-2000L. 8PSK-1000, 8PSK-500, 8PSK-250 and
+PSK-1000R did not, although the signal was strong: the echo of the room destroys
+them. Use a cable or a clean radio link for those.
+
+**Stop** ends every transmission within about a second.
+
 Do not open files from people you do not trust, as with any download.
 
 Check the rules in your country: amateur stations usually may not send encrypted

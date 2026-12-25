@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* C interface to the engine for foreign-language front ends (dart:ffi).
  *
  * Results are polled: the engine thread stores them and the UI collects them
@@ -50,6 +53,11 @@ const char *FdModeAdifSubmode(int32_t index);
 /// Device ids: 0 = system default, -1 = none.
 void FdStart(int32_t input_device, int32_t output_device);
 void FdStop(void); /* returns when audio is released */
+/* A JPEG file of at most max_bytes from Android's RGBA pixels, or null. info
+   gets its size, width, height and quality. Free it with FdFreeJpeg(). */
+uint8_t *FdMakeJpeg(const uint8_t *rgba, int32_t width, int32_t height,
+                    int32_t max_bytes, int32_t progressive, int32_t *info);
+void FdFreeJpeg(uint8_t *jpeg);
 void FdSetAudioDevices(int32_t input, int32_t output);
 
 void FdSetMode(int32_t mode);

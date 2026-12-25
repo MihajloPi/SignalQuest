@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// Reed-Solomon code over GF(256), with polynomial 0x11d and roots from
 /// alpha^0. Corrects errors at unknown and erasures at known places.
 library;

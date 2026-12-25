@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless counterpart of the desktop waterfall widget.
 //
 // It keeps the interface the modems use (carrier, sideband, power spectrum)

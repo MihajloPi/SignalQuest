@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Open KG-STV contributors
+// SPDX-License-Identifier: MIT
+
 // The example tables of the JPEG standard (ITU-T T.81, Annex K), as used by
 // KG-STV.
 #ifndef FLDIGI_HEADLESS_KGSTV_JPEG_TABLES_H_

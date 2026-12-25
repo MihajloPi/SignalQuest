@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: MIT
 // KG-STV, ported from Open KG-STV (Python).
-// Copyright (c) 2026 Open KG-STV contributors. MIT licence, see LICENSE.
+// Copyright (c) 2026 Open KG-STV contributors. MIT licence, see
+// app/assets/licenses/open-kgstv.txt.
 //
 // The audio side: a frequency shift modulator and a streaming receiver.
 #ifndef FLDIGI_HEADLESS_KGSTV_MODEM_H_

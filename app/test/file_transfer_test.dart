@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -140,6 +143,67 @@ void main() {
     test('does not keep directories in the name', () {
       final text = encodeFile('../../etc/x', _random(5, 1), redundancy: 1);
       expect(receive(text)?.name, isNot(contains('/')));
+    });
+
+    test('tells the name and the sender while the file arrives', () {
+      final bytes = _random(3000, 8);
+      final text = encodeFile('map.png', bytes, redundancy: 0.25);
+      final receiver = FileReceiver();
+      expect(receiver.incoming, isNull);
+      receiver.add('noise ${announceFile('YT1GS', 'map.png', 3000)}\r\n');
+      expect(receiver.incoming!.size, 3000);
+      expect(receiver.incoming!.callsign, 'YT1GS');
+      expect(receiver.incoming!.name, 'map.png');
+      expect(receiver.incoming!.total, isNull);
+
+      receiver.add(text.substring(0, text.length ~/ 3));
+      final half = receiver.incoming!;
+      expect(half.callsign, 'YT1GS');
+      expect(half.raw, contains(text.substring(200, 250)));
+      expect(half.progress, inExclusiveRange(0.2, 0.8));
+      final beginning = half.beginning();
+      expect(beginning.length, greaterThan(500));
+      expect(beginning, bytes.sublist(0, beginning.length));
+      expect(half.finished, isFalse);
+
+      receiver.add(text.substring(text.length ~/ 3));
+      expect(receiver.incoming!.finished, isTrue);
+      expect(receiver.incoming!.beginning(), bytes);
+
+      // The next one, without its announcement, is not from the same station.
+      receiver.add(encodeFile('b.bin', _random(90, 9), redundancy: 0.25));
+      expect(receiver.incoming!.name, 'b.bin');
+      expect(receiver.incoming!.callsign, isNull);
+      expect(receiver.incoming!.size, 90, reason: 'from the description');
+    });
+
+    test('shows compressed text before it is complete', () {
+      final random = Random(4);
+      final content = [
+        for (var i = 0; i < 900; i++) 'line $i ${random.nextInt(1 << 30)}',
+      ].join('\n');
+      final text = encodeFile(
+        'log.txt',
+        Uint8List.fromList(content.codeUnits),
+        redundancy: 0.1,
+      );
+      final receiver = FileReceiver()..add(text.substring(0, text.length ~/ 2));
+      final beginning = String.fromCharCodes(receiver.incoming!.beginning());
+      expect(beginning.length, greaterThan(content.length ~/ 4));
+      expect(content, startsWith(beginning));
+    });
+
+    test('restores a lost line of the beginning', () {
+      final bytes = _random(3000, 10);
+      final lines = encodeFile('x.bin', bytes, redundancy: 0.5).split('\n');
+      // The first data line, which holds the name.
+      final text = (lines..removeAt(3)).join('\n');
+      final receiver = FileReceiver()..add(text.substring(0, text.length ~/ 3));
+      expect(receiver.incoming!.name, isNull);
+      expect(receiver.incoming!.beginning(), isEmpty);
+      receiver.add(text.substring(text.length ~/ 3));
+      expect(receiver.incoming!.name, 'x.bin');
+      expect(receiver.incoming!.beginning(), bytes);
     });
   });
 }

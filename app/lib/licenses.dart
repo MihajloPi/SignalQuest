@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// Adds the licences of the native code and the data to Flutter's own list.
 library;
 
@@ -13,6 +16,7 @@ const _licenses = {
   'scamp': ['SCAMP protocol'],
   'portaudio-ringbuffer': ['PortAudio ring buffer'],
   'libsamplerate': ['libsamplerate'],
+  'libjpeg-turbo': ['libjpeg-turbo'],
   'llvm-libcxx': ['LLVM libc++'],
   'data': ['GeoNames', 'Natural Earth', 'OpenWeatherMap'],
 };

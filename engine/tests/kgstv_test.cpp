@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // KG-STV without the rest of the engine.
 //   kgstv_test --file <raw float32 mono 12000 Hz> [out.ppm]
 //   kgstv_test --send <out.f32> <four level 0/1> <fec 0/1> <scale index>

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless replacement for the GUI request queues. Everything that touches a
 // modem runs on the engine thread and there is no GUI thread to defer to, so
 // a request is a direct call.

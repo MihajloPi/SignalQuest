@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// The picture being prepared for transmission: a photo with texts over it.
 ///
 /// Positions and sizes are fractions of the picture, so that the same

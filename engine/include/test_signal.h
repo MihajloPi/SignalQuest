@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless replacement for the desktop test-signal dialog (always hidden).
 #ifndef FLDIGI_HEADLESS_INCLUDE_TEST_SIGNAL_H_
 #define FLDIGI_HEADLESS_INCLUDE_TEST_SIGNAL_H_

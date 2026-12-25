@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // UI-independent front end to the fldigi modems.
 //
 // Threading: run() owns the modem and executes everything that touches it.

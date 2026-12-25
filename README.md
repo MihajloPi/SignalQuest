@@ -58,6 +58,8 @@ most countries.
 
 ## Licence
 
+Copyright (C) 2026 MihajloPi and SignalQuest contributors.
+
 SignalQuest is free software under the
 [GNU General Public License, version 3](LICENSE) or later. It comes with
 absolutely no warranty. It contains work under other licences: see

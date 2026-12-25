@@ -1,7 +1,12 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
+
+import 'engine.dart';
 
 /// Where the sound goes in or out.
 enum AudioPort {
@@ -39,6 +44,17 @@ AudioDevice? findDevice(
     }
   }
   return null;
+}
+
+class PickedFile {
+  const PickedFile(this.name, this.bytes, [this.picture]);
+  final String name;
+
+  /// Null if the file is too large to be sent as it is.
+  final Uint8List? bytes;
+
+  /// The pixels, if it is a picture that Android can read.
+  final PictureData? picture;
 }
 
 /// Android facilities implemented in MainActivity.kt.
@@ -120,14 +136,22 @@ class Platform {
   Future<Uint8List?> pickPicture() =>
       _channel.invokeMethod<Uint8List>('pickPicture');
 
-  /// Lets the user choose any file; null if cancelled. Throws a
-  /// [PlatformException] if it is larger than [maxSize].
-  Future<({String name, Uint8List bytes})?> pickFile(int maxSize) async {
+  /// Lets the user choose any file; null if cancelled. Pictures are decoded
+  /// too. Throws a [PlatformException] if another file is larger than
+  /// [maxSize].
+  Future<PickedFile?> pickFile(int maxSize) async {
     final file = await _channel.invokeMapMethod<String, Object?>('pickFile', {
       'maxSize': maxSize,
     });
     if (file == null) return null;
-    return (name: file['name']! as String, bytes: file['bytes']! as Uint8List);
+    final pixels = file['pixels'] as Uint8List?;
+    return PickedFile(
+      file['name']! as String,
+      file['bytes'] as Uint8List?,
+      pixels == null
+          ? null
+          : PictureData(file['width']! as int, file['height']! as int, pixels),
+    );
   }
 
   /// Takes a photo with the camera app; null if cancelled.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless replacement for the frequency measurement panel: the frequency
 // under the cursor is measured and reported as a status message.
 #ifndef FLDIGI_HEADLESS_INCLUDE_FMT_DIALOG_H_

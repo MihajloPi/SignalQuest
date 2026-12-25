@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Picture support for the headless THOR modem, included by thor.cxx.
 // Received pictures are forwarded to the engine; sending is not supported.
 #include "headless/engine.h"

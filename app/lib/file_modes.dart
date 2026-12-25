@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// The modes that carry files, and how fast they are.
 library;
 
@@ -128,6 +131,20 @@ const _speeds = <String, double>{
   '7xPSK250R': 112.9,
   '4xPSK500R': 128.0,
 };
+
+/// Modes that did not get from the speaker of a phone to a microphone in the
+/// same room, although the signal was 20 dB above the noise.
+const _cleanLinkOnly = {
+  '8PSK-1000',
+  '8PSK-1000F',
+  '8PSK-1200F', // not tested, but faster than the others
+  '8PSK-500',
+  '8PSK-500F',
+  '8PSK-250',
+  'PSK-1000R',
+};
+
+bool needsCleanLink(Mode mode) => _cleanLinkOnly.contains(mode.name);
 
 /// Its speed depends on the baud rate, and it needs 7 or 8 bit characters.
 const customRtty = 'RTTY custom';

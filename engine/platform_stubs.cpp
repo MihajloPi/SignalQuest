@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Desktop facilities that have no headless equivalent: serial keyers, rig
 // control, KISS/ARQ, logging of SYNOP reports, picture files. The settings
 // that would enable them stay off, so these are link-time placeholders.

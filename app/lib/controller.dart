@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -362,13 +365,32 @@ class Controller extends ChangeNotifier {
     _started = false;
   }
 
+  /// True when no sound has come in for a while. The input also closes for a
+  /// moment after each transmission, which is no reason for a warning.
+  bool inputMissing = false;
+  final _inputGone = Stopwatch();
+
+  /// Returns whether [inputMissing] has changed.
+  bool _checkInput() {
+    if (status.state == EngineState.receiving && !status.inputOk) {
+      _inputGone.start();
+    } else {
+      _inputGone
+        ..stop()
+        ..reset();
+    }
+    final was = inputMissing;
+    inputMissing = _inputGone.elapsed > const Duration(seconds: 2);
+    return inputMissing != was;
+  }
+
   @visibleForTesting
   void poll() {
     final old = status;
     status = engine.status();
     _keepRunning();
     if (status.mode != old.mode) message = secondary = '';
-    var changed = false;
+    var changed = _checkInput();
     for (final run in engine.readText()) {
       _append(run);
       if (run.kind == TextKind.rx) {
@@ -400,10 +422,7 @@ class Controller extends ChangeNotifier {
     }
     if (!transmitting && _wasTransmitting(old)) _unsentPictures.clear();
     _matchCwSpeed();
-    if (outgoing != null && !transmitting && _wasTransmitting(old)) {
-      outgoing = null;
-      changed = true;
-    }
+    if (_followOutgoing()) changed = true;
     if (status.savedSeq != old.savedSeq && status.savedWidth > 0) {
       final data = PictureData(
         status.savedWidth,
@@ -550,6 +569,35 @@ class Controller extends ChangeNotifier {
   /// The file being sent, if any.
   OutgoingFile? outgoing;
 
+  /// Why the last file was not sent, or empty.
+  String fileError = '';
+
+  static const _maxUnstartedPolls = 48; // about three seconds
+
+  /// Forgets [outgoing] when its transmission has ended or did not start.
+  /// Returns whether it did.
+  bool _followOutgoing() {
+    final file = outgoing;
+    if (file == null) return false;
+    if (transmitting) {
+      file.started = true;
+      return false;
+    }
+    if (!file.started) {
+      if (++file.unstartedPolls < _maxUnstartedPolls) return false;
+      fileError = '${file.name} was not sent: the transmitter did not start';
+    }
+    outgoing = null;
+    return true;
+  }
+
+  /// Ends a transmission at once, or a file whose sending has not begun.
+  void stopTransmitting() {
+    engine.receive(immediate: true);
+    if (!transmitting) outgoing = null;
+    notifyListeners();
+  }
+
   final _fileReceiver = FileReceiver();
   double? _fileProgress;
   DateTime _fileProgressTime = DateTime(0);
@@ -582,6 +630,14 @@ class Controller extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The file that is arriving, or has arrived in the last minutes.
+  IncomingFile? get incomingFile =>
+      DateTime.now().difference(_fileProgressTime) < const Duration(minutes: 5)
+      ? _fileReceiver.incoming
+      : null;
+
+  (String?, int)? _incomingState;
+
   void _receiveFiles(String text) {
     for (final transferred in _fileReceiver.add(text)) {
       final now = DateTime.now().toUtc();
@@ -599,7 +655,10 @@ class Controller extends ChangeNotifier {
       }
     }
     final progress = _fileReceiver.progress;
-    if (progress != _fileProgress) {
+    final incoming = _fileReceiver.incoming;
+    final state = incoming == null ? null : (incoming.name, incoming.received);
+    if (progress != _fileProgress || state != _incomingState) {
+      _incomingState = state;
       _fileProgress = progress;
       _fileProgressTime = DateTime.now();
     }
@@ -607,10 +666,11 @@ class Controller extends ChangeNotifier {
 
   /// Sends the [text] made by [encodeFile] in the current mode, with the
   /// callsign before and after it.
-  void sendFile(String name, String text) {
+  void sendFile(String name, String text, int size) {
     if (inBackground) return;
     final call = station['mycall']!;
-    final all = ascii('de $call file $name\n$text\nde $call k\n');
+    final all = ascii('${announceFile(call, name, size)}\n$text\nde $call k\n');
+    fileError = '';
     outgoing = OutgoingFile(name, all.length);
     engine.transmit(all, end: true);
     notifyListeners();
@@ -768,17 +828,17 @@ class Controller extends ChangeNotifier {
 
   String get weatherKey => prefs.getString('weather_key') ?? '';
   void setWeatherKey(String key) {
-    prefs.setString('weather_key', key.trim());
+    prefs.setString('weather_key', cleanWeatherKey(key));
     _report = null;
   }
 
   static const _weatherAge = Duration(minutes: 10);
-  String? _report;
+  WeatherReport? _report;
   String _reportLocator = '';
   DateTime _reportTime = DateTime(0);
 
   /// The current weather at the own locator. Throws a [WeatherException].
-  Future<String> weather() async {
+  Future<WeatherReport> weather() async {
     final locator = station['myloc']!;
     final point = parseMaidenhead(locator);
     if (point == null) {
@@ -788,6 +848,9 @@ class Controller extends ChangeNotifier {
       throw const WeatherException(
         'Fill in your OpenWeatherMap API key in Settings first',
       );
+    }
+    if (weatherKeyProblem(weatherKey) case final problem?) {
+      throw WeatherException(problem);
     }
     final now = DateTime.now();
     final old = _report;
@@ -965,6 +1028,10 @@ class OutgoingFile {
   /// Characters to send, and sent so far.
   final int length;
   int sent = 0;
+
+  /// Whether the transmitter has begun, and how often it had not when asked.
+  bool started = false;
+  int unstartedPolls = 0;
 
   double get progress => (sent / length).clamp(0, 1);
 }

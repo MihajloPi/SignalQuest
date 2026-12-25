@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # cw_speed.sh <cw_speed binary>: speeds and noise levels, a few at a time
 xargs -P 4 -L 1 "$1" <<'L'
 5 18

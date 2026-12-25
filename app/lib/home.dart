@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -109,7 +112,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final mode = c.status.mode;
       _fetchingWeather = true;
       try {
-        weather = await c.weather();
+        weather = (await c.weather()).text;
       } on WeatherException catch (e) {
         if (mounted) _show(e.message, _settingsAction);
         return;
@@ -237,7 +240,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return ('Sending ${file.name}', file.progress);
     }
     if (c.incomingProgress case final progress?) {
-      return ('Receiving a file', progress);
+      final name = c.incomingFile?.name;
+      return ('Receiving ${name ?? 'a file'}', progress);
     }
     return null;
   }
@@ -248,7 +252,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
         children: [
-          Text('$text ${(100 * progress).round()}%  '),
+          Flexible(
+            flex: 2,
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          Text(' ${(100 * progress).round()}%  '),
           Expanded(child: LinearProgressIndicator(value: progress)),
         ],
       ),
@@ -337,7 +345,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (c.missingPort(input: false) case final port?) {
       return 'Audio output: nothing is connected to ${port.label}';
     }
-    if (c.status.state == EngineState.receiving && !c.status.inputOk) {
+    if (c.inputMissing) {
       return 'No audio input';
     }
     if (c.transmitting && !c.status.outputOk) return 'No audio output';
@@ -511,7 +519,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            onPressed: () => c.engine.receive(immediate: true),
+            onPressed: c.stopTransmitting,
             icon: const Icon(Icons.stop),
             label: const Text('Stop'),
           )

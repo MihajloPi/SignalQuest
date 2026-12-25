@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless replacement for FTextRXTX.h: only the style enum is needed.
 #ifndef FLDIGI_HEADLESS_TEXTIO_H_
 #define FLDIGI_HEADLESS_TEXTIO_H_

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Picture support for the headless MFSK modem, included by mfsk.cxx.
 // Received pictures are forwarded to the engine, which also provides those to
 // send.

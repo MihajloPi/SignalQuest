@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: MIT
 // KG-STV, ported from Open KG-STV (Python).
-// Copyright (c) 2026 Open KG-STV contributors. MIT licence, see LICENSE.
+// Copyright (c) 2026 Open KG-STV contributors. MIT licence, see
+// app/assets/licenses/open-kgstv.txt.
 //
 // Packets: a sync word, a coded header and an optional payload with a CRC.
 #ifndef FLDIGI_HEADLESS_KGSTV_PROTOCOL_H_

@@ -1,8 +1,12 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// dart:ffi bindings for engine/mobile_api.h.
 library;
 
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -163,7 +167,67 @@ abstract class Engine {
 
   /// The last complete fax.
   Uint8List savedPicture(int width, int height);
+
+  /// Makes a JPEG file of at most [maxBytes], if necessary smaller in width
+  /// and height; null if that fails.
+  Future<JpegFile?> makeJpeg(
+    PictureData picture, {
+    required int maxBytes,
+    required bool progressive,
+  });
 }
+
+class JpegFile {
+  const JpegFile(this.bytes, this.width, this.height);
+  final Uint8List bytes;
+  final int width, height;
+}
+
+typedef _MakeJpegNative = Pointer<Uint8> Function(
+  Pointer<Uint8>,
+  Int32,
+  Int32,
+  Int32,
+  Int32,
+  Pointer<Int32>,
+);
+typedef _MakeJpeg = Pointer<Uint8> Function(
+  Pointer<Uint8>,
+  int,
+  int,
+  int,
+  int,
+  Pointer<Int32>,
+);
+
+JpegFile? _makeJpeg(PictureData picture, int maxBytes, bool progressive) =>
+    using((a) {
+      final lib = DynamicLibrary.open(_library);
+      final rgba = a<Uint8>(picture.rgba.length);
+      rgba.asTypedList(picture.rgba.length).setAll(0, picture.rgba);
+      final info = a<Int32>(4);
+      final jpeg = lib.lookupFunction<_MakeJpegNative, _MakeJpeg>('FdMakeJpeg')(
+        rgba,
+        picture.width,
+        picture.height,
+        maxBytes,
+        progressive ? 1 : 0,
+        info,
+      );
+      if (jpeg == nullptr) return null;
+      final file = JpegFile(
+        Uint8List.fromList(jpeg.asTypedList(info[0])),
+        info[1],
+        info[2],
+      );
+      lib.lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('FdFreeJpeg')(jpeg);
+      return file;
+    });
+
+const _library = 'libfldigi_mobile.so';
 
 class RasterColumns {
   const RasterColumns(this.height, this.bytes);
@@ -226,7 +290,7 @@ class StatusSnapshot {
 }
 
 class NativeEngine implements Engine {
-  NativeEngine() : _lib = DynamicLibrary.open('libfldigi_mobile.so') {
+  NativeEngine() : _lib = DynamicLibrary.open(_library) {
     final count = _lib.lookupFunction<Int32 Function(), int Function()>(
       'FdModeCount',
     );
@@ -443,6 +507,14 @@ class NativeEngine implements Engine {
     }
     return runs;
   }
+
+  @override
+  Future<JpegFile?> makeJpeg(
+    PictureData picture, {
+    required int maxBytes,
+    required bool progressive,
+    // It can take seconds.
+  }) => Isolate.run(() => _makeJpeg(picture, maxBytes, progressive));
 
   @override
   Uint8List waterfall() {

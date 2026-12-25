@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -285,7 +288,7 @@ class _PictureModeViewState extends State<PictureModeView> {
       backgroundColor: Theme.of(context).colorScheme.error,
       foregroundColor: Theme.of(context).colorScheme.onError,
     ),
-    onPressed: () => c.engine.receive(immediate: true),
+    onPressed: c.stopTransmitting,
     icon: const Icon(Icons.stop),
     label: const Text('Stop'),
   );

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // SSTV without the rest of the engine.
 //   sstv_test <mode index> [noise rms / signal peak = 0.05] [clock error ppm =
 //   100] [level = 0.5] sstv_test --file <raw float32 mono 11025 Hz> [out.ppm]

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Receives generated Morse code and checks the reported speed.
 //   cw_speed <wpm, 0 = noise only> <own wpm> [noise rms / tone peak = 0.05]
 //   [match = 1] [second wpm, 0 = none] [level = 0.3]

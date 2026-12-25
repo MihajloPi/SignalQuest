@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // AAudio sound card for the headless engine. Half duplex: the microphone is
 // closed while transmitting. Used only on the engine thread.
 #ifndef FLDIGI_HEADLESS_ANDROID_AUDIO_H_

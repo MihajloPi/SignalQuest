@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Decides whether the speed measured by the CW decoder can be trusted. The
 // decoder's own tracker also follows noise and single stray pulses.
 #ifndef FLDIGI_HEADLESS_CW_SPEED_H_

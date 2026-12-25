@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs the loopback test for every mode, in parallel.  usage: run_all.sh <loopback> [noise]
 LOOPBACK=$1 NOISE=${2:-0.02}
 export LOOPBACK NOISE

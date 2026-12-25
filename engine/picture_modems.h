@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // SSTV and KG-STV as fldigi modems. Desktop fldigi does not have them.
 #ifndef FLDIGI_HEADLESS_PICTURE_MODEMS_H_
 #define FLDIGI_HEADLESS_PICTURE_MODEMS_H_

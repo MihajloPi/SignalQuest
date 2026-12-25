@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Makes app/assets/cities.tsv from GeoNames.
 
 usage: make_cities.py cities15000.zip ../app/assets/cities.tsv

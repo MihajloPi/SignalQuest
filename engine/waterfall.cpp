@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Spectrum computation for the headless core; see headless/waterfall.h.
 #include "headless/waterfall.h"
 

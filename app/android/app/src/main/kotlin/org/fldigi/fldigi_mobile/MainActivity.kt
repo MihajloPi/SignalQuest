@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package org.fldigi.fldigi_mobile
 
 import android.Manifest
@@ -5,7 +8,12 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -26,6 +34,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+
+private const val TABLET_WIDTH_DP = 600
+private const val MAX_PICTURE_SIDE = 1600
 
 class MainActivity : FlutterActivity() {
     private var audioWatcher: AudioDeviceCallback? = null
@@ -38,7 +52,22 @@ class MainActivity : FlutterActivity() {
     private var pendingFile: Pair<MethodChannel.Result, Int>? = null
     private var pendingSave: Pair<MethodChannel.Result, ByteArray>? = null
 
+    /** Phones stay upright; tablets and unfolded phones may be turned. */
+    private fun limitOrientation(config: Configuration) {
+        requestedOrientation = if (config.smallestScreenWidthDp < TABLET_WIDTH_DP) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        limitOrientation(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        limitOrientation(resources.configuration)
         super.onCreate(savedInstanceState)
         // Reception stops when the screen turns off, so keep it on
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -247,18 +276,58 @@ class MainActivity : FlutterActivity() {
             result.success(null)
             return
         }
-        try {
-            val stream = contentResolver.openInputStream(uri) ?: throw IOException("cannot open $uri")
-            // One byte more than allowed tells that the file is too large.
-            val bytes = stream.use { it.readAtMost(maxSize + 1) }
-            if (bytes.size > maxSize) {
-                result.error("size", "The file is larger than ${maxSize / 1024} KB", null)
-                return
+        // Large photos take a second, which must not stop the screen.
+        thread {
+            try {
+                val stream = contentResolver.openInputStream(uri) ?: throw IOException("cannot open $uri")
+                // One byte more than allowed tells that the file is too large.
+                val bytes = stream.use { it.readAtMost(maxSize + 1) }
+                val tooLarge = bytes.size > maxSize
+                val picture = decodePicture(uri)
+                runOnUiThread {
+                    if (tooLarge && picture == null) {
+                        result.error("size", "The file is larger than ${maxSize / 1024} KB", null)
+                    } else {
+                        val file = mapOf("name" to displayName(uri), "bytes" to if (tooLarge) null else bytes)
+                        result.success(file + (picture ?: emptyMap()))
+                    }
+                }
+            } catch (e: IOException) {
+                runOnUiThread { result.error("io", e.message, null) }
             }
-            result.success(mapOf("name" to displayName(uri), "bytes" to bytes))
-        } catch (e: IOException) {
-            result.error("io", e.message, null)
         }
+    }
+
+    /**
+     * Returns the upright RGBA pixels and the size of a picture in any format that Android reads,
+     * at most [MAX_PICTURE_SIDE] wide and high. Returns null for other files.
+     */
+    private fun decodePicture(uri: Uri): Map<String, Any>? {
+        val bitmap = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                val side = maxOf(info.size.width, info.size.height)
+                if (side > MAX_PICTURE_SIDE) {
+                    val scale = MAX_PICTURE_SIDE.toDouble() / side
+                    decoder.setTargetSize(
+                        maxOf(1, (info.size.width * scale).roundToInt()),
+                        maxOf(1, (info.size.height * scale).roundToInt()),
+                    )
+                }
+            }
+        } catch (e: IOException) {
+            return null
+        }
+        // Some formats decode to more than 8 bits per colour.
+        val plain = if (bitmap.config == Bitmap.Config.ARGB_8888) {
+            bitmap
+        } else {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        val pixels = ByteBuffer.allocate(plain.width * plain.height * 4)
+        plain.copyPixelsToBuffer(pixels)
+        return mapOf("pixels" to pixels.array(), "width" to plain.width, "height" to plain.height)
     }
 
     private fun InputStream.readAtMost(limit: Int): ByteArray {

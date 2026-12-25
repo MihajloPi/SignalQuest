@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless transmit/receive engine: the counterpart of trx/trx.cxx plus the
 // parts of dialogs/fl_digi.cxx that connect modems to the user interface.
 #include "headless/engine.h"
@@ -252,6 +255,17 @@ static void DoWork() {
   }
 }
 
+// After a request to stop, modems still send what is in their interleavers, up
+// to 20 seconds, and NAVTEX the rest of the message. Only this much is played.
+static const double kMaxTailSeconds = 1;
+static double tail_seconds = -1;  // left to play; negative: not stopping
+
+static void StopTransmitting() {
+  if (trx_state != STATE_TX) return;
+  active_modem->set_stopflag(true);
+  if (tail_seconds < 0) tail_seconds = kMaxTailSeconds;
+}
+
 /// The sound card as seen by the modems
 // Transmits the samples and shows them in the waterfall.
 static void Play(const double *data, const float *samples, size_t n, int rate) {
@@ -283,8 +297,15 @@ class Sound : public SoundBase {
     DoWork();  // so that stop requests act during long characters
     // When quitting, let the modem finish at full speed and in silence
     if (quitting) return n;
-    buf_.assign(data, data + n);
-    Play(data, buf_.data(), n, sample_frequency);
+    size_t audible = n;
+    if (tail_seconds >= 0) {
+      const size_t left = tail_seconds * sample_frequency;
+      audible = std::min(n, left);
+      tail_seconds = static_cast<double>(left - audible) / sample_frequency;
+    }
+    if (!audible) return n;
+    buf_.assign(data, data + audible);
+    Play(data, buf_.data(), audible, sample_frequency);
     return n;
   }
   size_t Write_stereo(double *left, double *, size_t n) {
@@ -474,6 +495,12 @@ void WatchPictures(bool on) {
   picture_watch.Reset();
 }
 
+// Many modems set their bandwidth without reporting it.
+static void ReportBandwidth() {
+  const int bandwidth = active_modem->get_bandwidth();
+  if (bandwidth != wf->Bandwidth()) put_Bandwidth(bandwidth);
+}
+
 static void receive_block() {
   static float fbuf[SCBLOCKSIZE];
   static double buf[SCBLOCKSIZE];
@@ -490,10 +517,8 @@ static void receive_block() {
 
   if (wf->process(buf, n, rate)) {
     listener->OnSpectrum(wf->spectrum(), wf->peak());
-    // Many modems set their bandwidth without reporting it.
-    const int bandwidth = active_modem->get_bandwidth();
-    if (bandwidth != wf->Bandwidth()) put_Bandwidth(bandwidth);
-    const int half = bandwidth / 2;
+    ReportBandwidth();
+    const int half = wf->Bandwidth() / 2;
     listener->OnSnr(snr_meter.Add(wf->spectrum(), wf->Carrier() - half,
                                   wf->Carrier() + half));
   }
@@ -531,7 +556,9 @@ static void TransmitLoop() {
   wf->reset();
   start_deadman();
   active_modem->set_stopflag(false);
+  tail_seconds = -1;
   active_modem->tx_init();
+  ReportBandwidth();
 
   const bool rsid = progdefaults.TransmitRSid &&
                     ReedSolomon->assigned(active_modem->get_mode());
@@ -670,8 +697,11 @@ void SetMode(int m, int freq) {
     pending_freq = freq;
     if (trx_state != STATE_RX) {
       tx_text.clear();
-      trx_state == STATE_TX ? active_modem->set_stopflag(true)
-                            : (void)(trx_state = STATE_RX);
+      if (trx_state == STATE_TX) {
+        StopTransmitting();
+      } else {
+        trx_state = STATE_RX;
+      }
     }
   });
 }
@@ -686,8 +716,15 @@ void SetFrequency(double f) {
   });
 }
 
+// A request to send applies to the mode that was chosen before it, also if the
+// receive loop has not changed to that mode yet.
+static void FinishModeChange() {
+  if (trx_state == STATE_RX && pending_mode >= 0) ApplyPendingMode();
+}
+
 void Transmit(const std::string &s, bool end) {
   Post([=] {
+    FinishModeChange();
     // An SSTV picture has to be chosen first
     if (!active_modem || active_modem->get_mode() == MODE_SSTV ||
         !CanTransmit(active_modem->get_mode()))
@@ -720,6 +757,7 @@ bool PictureSize(int mode, int *width, int *height) {
 void TransmitRadiogram(const std::string &s,
                        std::vector<RadiogramPicture> pictures) {
   Post([pictures] {
+    FinishModeChange();
     if (trx_state != STATE_RX || !active_modem ||
         !(active_modem->get_cap() & modem::CAP_IMG) ||
         active_modem->get_mode() < MODE_MFSK_FIRST ||
@@ -745,6 +783,7 @@ void TransmitRadiogram(const std::string &s,
 
 void TransmitPicture(std::vector<unsigned char> rgb) {
   Post([rgb] {
+    FinishModeChange();
     int width;
     int height;
     if (trx_state != STATE_RX || !PictureSize(mode_id, &width, &height) ||
@@ -758,6 +797,7 @@ void TransmitPicture(std::vector<unsigned char> rgb) {
 
 void Tune() {
   Post([] {
+    FinishModeChange();
     if (trx_state == STATE_RX && active_modem) SetState(STATE_TUNE);
   });
 }
@@ -781,7 +821,7 @@ void Receive(bool immediate) {
     if (trx_state == STATE_TUNE) trx_state = STATE_RX;
     if (immediate) {
       tx_text.clear();
-      if (trx_state == STATE_TX) active_modem->set_stopflag(true);
+      StopTransmitting();
     }
   });
 }

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /// Sends small files as text, so that they pass through any digital mode with
 /// upper and lower case letters.
 ///
@@ -54,7 +57,8 @@ int _crc16(List<int> bytes) {
   return crc;
 }
 
-int _crc32(List<int> bytes) {
+/// The checksum that PNG uses too.
+int crc32(List<int> bytes) {
   var crc = 0xffffffff;
   for (final byte in bytes) {
     crc ^= byte;
@@ -106,6 +110,10 @@ String _encodeLine(int transfer, int number, List<int> payload) {
   return '$_marker${base64.encode(line.toBytes())}\n';
 }
 
+/// The first line of a transmission, readable for people too.
+String announceFile(String callsign, String name, int size) =>
+    'de $callsign file $name $size bytes';
+
 /// The text that transfers a file. [redundancy] is the share of additional
 /// lines, for example 0.25.
 String encodeFile(String name, Uint8List bytes, {required double redundancy}) {
@@ -134,7 +142,7 @@ String encodeFile(String name, Uint8List bytes, {required double redundancy}) {
   );
   final layout = _Layout(data.length, parityLines);
 
-  final crc = _crc32(data);
+  final crc = crc32(data);
   final transfer = crc & 0xff;
   final payloads = List.generate(layout.totalLines, (_) {
     return Uint8List(_payloadSize);
@@ -155,11 +163,12 @@ String encodeFile(String name, Uint8List bytes, {required double redundancy}) {
     }
   }
 
-  final description = Uint8List(9);
+  final description = Uint8List(13);
   ByteData.sublistView(description)
     ..setUint32(0, data.length)
     ..setUint32(4, crc)
-    ..setUint8(8, parityLines);
+    ..setUint8(8, parityLines)
+    ..setUint32(9, bytes.length);
   final descriptionLine = _encodeLine(
     transfer,
     _descriptionNumber,
@@ -174,9 +183,77 @@ String encodeFile(String name, Uint8List bytes, {required double redundancy}) {
   return text.toString();
 }
 
+class _Announcement {
+  const _Announcement(this.callsign, this.name, this.size);
+  final String callsign;
+  final String name;
+  final int? size;
+}
+
+/// What is known of a file while it arrives.
+class IncomingFile {
+  IncomingFile._(this._transfer, _Announcement? announced, this.raw)
+    : callsign = announced?.callsign,
+      name = _transfer?.name ?? announced?.name,
+      size = _transfer?.fileSize ?? announced?.size;
+  final _Transfer? _transfer;
+
+  /// The sender, if its announcement was received.
+  final String? callsign;
+  final String? name;
+
+  /// The end of the received text.
+  final String raw;
+
+  /// The size of the file in bytes.
+  final int? size;
+
+  /// About how much of [size] has arrived.
+  int? get receivedBytes {
+    final size = this.size;
+    return size == null ? null : (size * (progress ?? 0)).round();
+  }
+
+  /// Lines that have arrived, and that are necessary.
+  int get received => _transfer?.lines.length ?? 0;
+  int? get total => _transfer?.layout.dataLines;
+  bool get finished => _transfer?.finished ?? false;
+  double? get progress {
+    if (finished) return 1;
+    final total = this.total;
+    return total == null ? null : math.min(1, received / total);
+  }
+
+  /// The file up to the first gap.
+  Uint8List beginning() => _transfer?.beginning() ?? Uint8List(0);
+}
+
+/// Unpacks as much as possible of compressed data whose end is missing, but at
+/// most [limit] bytes. Null if it is damaged from the start.
+Uint8List? inflatePart(
+  Uint8List bytes,
+  Converter<List<int>, List<int>> decoder, {
+  int limit = maxFileSize,
+}) {
+  final output = _LimitedSink(limit);
+  try {
+    final input = decoder.startChunkedConversion(output);
+    const step = 64;
+    for (var i = 0; i < bytes.length && !output.full; i += step) {
+      input.add(bytes.sublist(i, math.min(i + step, bytes.length)));
+    }
+  } on FormatException {
+    if (output.bytes.isEmpty) return null;
+  }
+  return output.bytes.toBytes();
+}
+
 /// One incoming file.
 class _Transfer {
-  _Transfer(this.crc, this.layout);
+  _Transfer(this.crc, this.layout, this.fileSize);
+
+  /// The size of the file itself, null from old versions.
+  final int? fileSize;
   final int crc;
   final _Layout layout;
   final lines = <int, Uint8List>{};
@@ -190,6 +267,71 @@ class _Transfer {
     }
     return true;
   }
+
+  int _beginningLines = -1;
+  Uint8List _beginning = Uint8List(0);
+
+  /// The name at the start of the data, null until it has arrived.
+  String? get name {
+    final data = _contiguous();
+    if (data.length < 2 || data.length < 2 + data[1]) return null;
+    return _cleanName(data, 2 + data[1]);
+  }
+
+  /// The data up to the first line that is missing and cannot be restored.
+  Uint8List _contiguous() {
+    if (_beginningLines == lines.length) return _beginning;
+    _beginningLines = lines.length;
+    final restored = <int, Uint8List>{};
+    for (var group = 0; group < layout.groups; group++) {
+      final numbers = layout.linesOf(group);
+      final dataCount = numbers.length - layout.parityLines;
+      final missing = [
+        for (final (i, n) in numbers.indexed)
+          if (!lines.containsKey(n)) i,
+      ];
+      if (missing.length > layout.parityLines ||
+          missing.isEmpty ||
+          missing.first >= dataCount) {
+        continue;
+      }
+      final columns = [
+        for (var c = 0; c < _payloadSize; c++)
+          Uint8List.fromList([for (final n in numbers) lines[n]?[c] ?? 0]),
+      ];
+      if (columns.every((c) => rsCorrect(c, layout.parityLines, missing))) {
+        for (final i in missing.where((i) => i < dataCount)) {
+          restored[numbers[i]] = Uint8List.fromList([
+            for (final column in columns) column[i],
+          ]);
+        }
+      }
+    }
+    final data = BytesBuilder();
+    for (var i = 0; i < layout.dataLines; i++) {
+      final line = lines[i] ?? restored[i];
+      if (line == null) break;
+      data.add(line);
+    }
+    final bytes = data.toBytes();
+    return _beginning = Uint8List.sublistView(
+      bytes,
+      0,
+      math.min(bytes.length, layout.size),
+    );
+  }
+
+  Uint8List beginning() {
+    final data = _contiguous();
+    if (data.length < 2 || data.length < 2 + data[1]) return Uint8List(0);
+    final bytes = Uint8List.sublistView(data, 2 + data[1]);
+    if (data[0] != 1) return bytes;
+    return inflatePart(bytes, gzip.decoder) ?? Uint8List(0);
+  }
+
+  static String _cleanName(Uint8List data, int end) =>
+      ascii(String.fromCharCodes(data, 2, end))
+          .replaceAll(RegExp(r'[\n/\\]'), '_');
 
   /// The file, or null while too few lines have arrived.
   TransferredFile? decode() {
@@ -216,11 +358,10 @@ class _Transfer {
       }
     }
     final content = Uint8List.sublistView(data, 0, layout.size);
-    if (_crc32(content) != crc || content.length < 2) return null;
+    if (crc32(content) != crc || content.length < 2) return null;
     final nameEnd = 2 + content[1];
     if (nameEnd > content.length) return null;
-    final name = ascii(String.fromCharCodes(content, 2, nameEnd))
-        .replaceAll(RegExp(r'[\n/\\]'), '_');
+    final name = _cleanName(content, nameEnd);
     final bytes = Uint8List.sublistView(content, nameEnd);
     final unpacked = content[0] == 1 ? _unzip(bytes) : bytes;
     if (unpacked == null) return null;
@@ -229,7 +370,7 @@ class _Transfer {
 
   /// Stops at the size limit: a tiny file can expand to gigabytes.
   static Uint8List? _unzip(Uint8List bytes) {
-    final output = _LimitedSink();
+    final output = _LimitedSink(maxFileSize);
     try {
       final input = gzip.decoder.startChunkedConversion(output);
       const step = 256;
@@ -245,13 +386,16 @@ class _Transfer {
 }
 
 class _LimitedSink implements Sink<List<int>> {
+  _LimitedSink(this.limit);
+  final int limit;
   final bytes = BytesBuilder();
   bool full = false;
 
   @override
   void add(List<int> data) {
-    if (bytes.length + data.length > maxFileSize) full = true;
-    if (!full) bytes.add(data);
+    final room = limit - bytes.length;
+    if (data.length > room) full = true;
+    bytes.add(data.length > room ? data.sublist(0, room) : data);
   }
 
   @override
@@ -270,6 +414,61 @@ class FileReceiver {
 
   int? _current;
 
+  static const _maxRaw = 6000;
+  static const _maxTail = 200;
+  static final _announcement = RegExp(
+    r'de ([A-Z0-9/]{3,15}) file ([^\r\n]{1,60}?)(?: (\d{1,5}) bytes)?\r?\n',
+  );
+
+  /// Received text that may contain the start of an announcement.
+  String _tail = '';
+
+  /// The end of the text since the file was announced or began.
+  String _raw = '';
+
+  /// From an announcement whose transfer has not begun.
+  _Announcement? _announced;
+  final _senders = <int, _Announcement>{};
+
+  /// The file that is arriving or was the last to arrive.
+  IncomingFile? get incoming {
+    final transfer = _transfers[_current];
+    if (_current == null && _announced == null) return null;
+    return IncomingFile._(transfer, _announced ?? _senders[_current], _raw);
+  }
+
+  void _findAnnouncement(String text) {
+    _raw += text;
+    _tail += text;
+    final found = _announcement.allMatches(_tail).lastOrNull;
+    if (found != null) {
+      _announced = _Announcement(
+        found[1]!,
+        ascii(found[2]!).replaceAll(RegExp(r'[/\\]'), '_'),
+        int.tryParse(found[3] ?? ''),
+      );
+      _current = null;
+      _raw = _tail.substring(found.start);
+      _tail = _tail.substring(found.end);
+    }
+    if (_tail.length > _maxTail) {
+      _tail = _tail.substring(_tail.length - _maxTail);
+    }
+    if (_raw.length > _maxRaw) _raw = _raw.substring(_raw.length - _maxRaw);
+  }
+
+  void _begin(int transfer) {
+    if (_announced case final announced?) {
+      _senders[transfer] = announced;
+    } else {
+      _senders.remove(transfer);
+      final start = _raw.lastIndexOf(_marker);
+      if (start > 0) _raw = _raw.substring(start);
+    }
+    _announced = null;
+    _current = transfer;
+  }
+
   /// The share of the necessary lines that has arrived, or null if no
   /// transfer is going on.
   double? get progress {
@@ -281,6 +480,7 @@ class FileReceiver {
   /// Returns the files that are completed by [text].
   List<TransferredFile> add(String text) {
     final files = <TransferredFile>[];
+    _findAnnouncement(text);
     _buffer += text;
     while (true) {
       // Either the marker or the end of the line may be damaged.
@@ -332,7 +532,7 @@ class FileReceiver {
         lines[number] = payload;
       }
     }
-    _current = transfer;
+    if (transfer != _current) _begin(transfer);
     final current = _transfers[transfer];
     if (current != null && !current.finished) {
       final file = current.decode();
@@ -356,7 +556,12 @@ class FileReceiver {
       _transfers.remove(_transfers.keys.first);
     }
     final layout = _Layout(size, parityLines);
-    final created = _Transfer(crc, layout);
+    final fileSize = fields.getUint32(9);
+    final created = _Transfer(
+      crc,
+      layout,
+      fileSize == 0 || fileSize > maxFileSize ? null : fileSize,
+    );
     (_early.remove(transfer) ?? {}).forEach((number, line) {
       if (number < layout.totalLines) created.lines[number] = line;
     });

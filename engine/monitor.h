@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Shows a developer what the phone receives. While the system property
 // debug.fldigi.monitor is 1, which only adb can set, the text and small copies
 // of the pictures go to the Android log:

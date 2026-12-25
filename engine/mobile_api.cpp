@@ -1,9 +1,13 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "mobile_api.h"
 
 #include <config.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -14,6 +18,7 @@
 #include "fl_digi.h"
 #include "headless/engine.h"
 #include "monitor.h"
+#include "photo.h"
 #include "picture_modems.h"
 #include "snr_meter.h"
 #include "status.h"
@@ -264,6 +269,22 @@ API void FdStop(void) {
       [] { headless::Quit(); });  // queued, so it cannot precede run()
   engine.join();
 }
+
+API uint8_t *FdMakeJpeg(const uint8_t *rgba, int32_t width, int32_t height,
+                        int32_t max_bytes, int32_t progressive, int32_t *info) {
+  const JpegPhoto jpeg =
+      MakeJpeg(rgba, width, height, max_bytes, progressive != 0);
+  if (jpeg.bytes.empty()) return nullptr;
+  uint8_t *copy = static_cast<uint8_t *>(malloc(jpeg.bytes.size()));
+  if (!copy) return nullptr;
+  memcpy(copy, jpeg.bytes.data(), jpeg.bytes.size());
+  info[0] = jpeg.bytes.size();
+  info[1] = jpeg.width;
+  info[2] = jpeg.height;
+  info[3] = jpeg.quality;
+  return copy;
+}
+API void FdFreeJpeg(uint8_t *jpeg) { free(jpeg); }
 
 API void FdSetAudioDevices(int32_t input, int32_t output) {
   if (!audio) return;

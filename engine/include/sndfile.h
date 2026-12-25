@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // libsndfile is not used by the headless core; sound.h only needs the names.
 #ifndef FLDIGI_HEADLESS_INCLUDE_SNDFILE_H_
 #define FLDIGI_HEADLESS_INCLUDE_SNDFILE_H_

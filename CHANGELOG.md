@@ -10,3 +10,14 @@ First version of SignalQuest, based on the modems of fldigi 4.2.13.
 - Picture editor with layouts; pictures inside the received text
 - Radiograms, and files with Reed-Solomon error correction
 - Macros, logbook with ADIF export, weather, map, position and satellites
+- Files: live view with name, callsign, base64 and preview; waterfall; advice on
+  modes that need a clean link
+- Sending works when the mode is changed in the same step, for example from SSTV
+- Stop cuts off long interleavers after a second
+- Phones stay upright, tablets may be turned
+- Photos are sent as normal or progressive JPEG files of a chosen size
+- The header of a file tells its size
+- Weather: the API key is checked and hidden
+- Weather sheet with icons, details and the nearest city
+- "No audio input" is shown only when the input stays away for two seconds
+- Every source file names its licence

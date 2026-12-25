@@ -24,6 +24,7 @@ also give them the source code of that version under the same licence.
 | SCAMP protocol, Daniel Marks | `fldigi/src/scamp/scamp_protocol.cxx` | zlib-style | [text](../app/assets/licenses/scamp.txt) |
 | PortAudio ring buffer, Ross Bencina and Phil Burk | `fldigi/src/include/ringbuffer.h` | MIT | [text](../app/assets/licenses/portaudio-ringbuffer.txt) |
 | [libsamplerate](https://github.com/libsndfile/libsamplerate) 0.2.2 | downloaded by CMake | BSD-2-Clause | [text](../app/assets/licenses/libsamplerate.txt) |
+| [libjpeg-turbo](https://libjpeg-turbo.org) 3.2.2 | downloaded by CMake | IJG and BSD-3-Clause | [text](../app/assets/licenses/libjpeg-turbo.txt) |
 | LLVM libc++ (Android NDK) | linked into the native library | Apache-2.0 with LLVM exception | [text](../app/assets/licenses/llvm-libcxx.txt) |
 | Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
 | [GeoNames](https://www.geonames.org) cities | `app/assets/cities.tsv` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |
@@ -33,8 +34,10 @@ tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
 licence lets anybody use it under any later version of the ordinary GPL, so it
 fits in a GPL-3 program.
 
-The files of the SignalQuest app and engine that name no licence are under the
-GPL, version 3 or later.
+The files written for SignalQuest are copyright (C) 2026 MihajloPi and SignalQuest
+contributors, under the GPL, version 3 or later. Every source file names its
+licence in an `SPDX-License-Identifier` line or a copyright notice; files that
+name none are under the GPL, version 3 or later, too.
 
 ## What must be in place to publish
 

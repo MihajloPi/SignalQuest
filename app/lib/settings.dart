@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import 'package:material_ui/material_ui.dart';
 
 import 'ascii.dart';
@@ -8,7 +11,7 @@ import 'macros_page.dart';
 import 'picture_gallery.dart';
 import 'platform.dart';
 import 'station_form.dart';
-import 'weather.dart';
+import 'weather_sheet.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.controller});
@@ -95,18 +98,7 @@ class _SettingsPageState extends State<SettingsPage> {
     (15.0, 'Coarse, fast'),
   ];
 
-  Future<void> _testWeather() async {
-    String text;
-    try {
-      text = await c.weather();
-    } on WeatherException catch (e) {
-      text = e.message;
-    }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
-  }
+  bool _showKey = false;
 
   List<Widget> _weather() => [
     _heading('Weather'),
@@ -116,23 +108,29 @@ class _SettingsPageState extends State<SettingsPage> {
         key: const Key('weather_key'),
         initialValue: c.weatherKey,
         onChanged: c.setWeatherKey,
+        obscureText: !_showKey,
         autocorrect: false,
         enableSuggestions: false,
         inputFormatters: const [AsciiFormatter()],
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
+          suffixIcon: IconButton(
+            tooltip: _showKey ? 'Hide the key' : 'Show the key',
+            onPressed: () => setState(() => _showKey = !_showKey),
+            icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
+          ),
           labelText: 'OpenWeatherMap API key',
           helperText:
               'Free from openweathermap.org. The macro tag <WX> sends the '
               'weather at your locator.',
           helperMaxLines: 2,
-          border: OutlineInputBorder(),
+          border: const OutlineInputBorder(),
         ),
       ),
     ),
     ListTile(
       leading: const Icon(Icons.wb_sunny_outlined),
       title: const Text('Show the weather now'),
-      onTap: _testWeather,
+      onTap: () => showWeather(context, c),
     ),
   ];
 

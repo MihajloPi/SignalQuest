@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Headless counterpart of wefax/wefax-pic.cxx: collects the received fax,
 // keeps its margin at the left edge and forwards it to the engine.
 #include <config.h>

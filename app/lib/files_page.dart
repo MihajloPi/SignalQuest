@@ -1,11 +1,19 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
 import 'engine.dart';
 import 'file_modes.dart';
+import 'file_preview.dart';
 import 'file_transfer.dart';
 import 'mode_picker.dart';
+import 'platform.dart';
+import 'waterfall.dart';
 
 /// "1 h 5 min", "3 min" or "20 s".
 String describeDuration(double seconds) {
@@ -48,14 +56,30 @@ class _FilesPageState extends State<FilesPage> {
             _modes.firstOrNull;
   double _redundancy = 0.25;
   ({String name, Uint8List bytes})? _file;
+
+  /// What the user chose; [_file] is made from it.
+  PickedFile? _picked;
+
+  /// The largest size of the JPEG file; 0 sends the file as it is.
+  int _jpegSize = 0;
+  bool _progressive = true;
+  JpegFile? _jpeg;
+
+  /// Counts the conversions, because only the last one is wanted.
+  int _conversion = 0;
+  bool _converting = false;
+
+  static const _jpegSizes = [64, 48, 32, 16, 8];
+  static const _usualJpegSize = 32;
   String _text = '';
 
   Future<void> _choose() async {
     try {
       final file = await c.platform.pickFile(maxFileSize);
       if (file == null || !mounted) return;
-      _file = file;
-      _encode();
+      _picked = file;
+      _jpegSize = file.bytes == null ? _usualJpegSize : 0;
+      await _prepare();
     } on PlatformException catch (e) {
       _show(e.message ?? 'This file cannot be read');
     }
@@ -79,6 +103,86 @@ class _FilesPageState extends State<FilesPage> {
     );
     if (mode != null && mounted) setState(() => _mode = mode);
   }
+
+  /// Makes the file to send from the chosen one.
+  Future<void> _prepare() async {
+    final picked = _picked!;
+    final conversion = ++_conversion;
+    _jpeg = null;
+    if (_jpegSize == 0) {
+      _converting = false;
+      _file = (name: picked.name, bytes: picked.bytes!);
+      _encode();
+      return;
+    }
+    setState(() {
+      _file = null;
+      _converting = true;
+    });
+    final jpeg = await c.engine.makeJpeg(
+      picked.picture!,
+      maxBytes: _jpegSize * 1024,
+      progressive: _progressive,
+    );
+    if (!mounted || conversion != _conversion) return;
+    _converting = false;
+    if (jpeg == null) {
+      setState(() {});
+      _show('This picture cannot be compressed');
+      return;
+    }
+    _jpeg = jpeg;
+    final dot = picked.name.lastIndexOf('.');
+    final stem = dot > 0 ? picked.name.substring(0, dot) : picked.name;
+    _file = (name: '$stem.jpg', bytes: jpeg.bytes);
+    _encode();
+  }
+
+  /// How to send a picture.
+  List<Widget> _pictureOptions(PickedFile picked) => [
+    const SizedBox(height: 12),
+    DropdownButtonFormField<int>(
+      key: ValueKey(('jpeg', picked)),
+      initialValue: _jpegSize,
+      decoration: const InputDecoration(
+        labelText: 'Picture',
+        border: OutlineInputBorder(),
+      ),
+      items: [
+        if (picked.bytes case final bytes?)
+          DropdownMenuItem(
+            value: 0,
+            child: Text('As it is, ${bytes.length} bytes'),
+          ),
+        for (final size in _jpegSizes)
+          DropdownMenuItem(value: size, child: Text('JPEG up to $size KB')),
+      ],
+      onChanged: (v) {
+        _jpegSize = v!;
+        unawaited(_prepare());
+      },
+    ),
+    if (_jpegSize != 0)
+      SwitchListTile(
+        key: const Key('progressive'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Progressive'),
+        subtitle: const Text(
+          'The whole picture appears early and becomes sharper',
+        ),
+        value: _progressive,
+        onChanged: (v) {
+          _progressive = v;
+          unawaited(_prepare());
+        },
+      ),
+    if (_converting) const LinearProgressIndicator(),
+    if (_jpeg case final jpeg?)
+      Text(
+        '${jpeg.width} x ${jpeg.height} pixels, ${jpeg.bytes.length} bytes',
+        key: const Key('jpeg size'),
+      ),
+  ];
 
   void _encode() => setState(() {
     final file = _file;
@@ -104,7 +208,7 @@ class _FilesPageState extends State<FilesPage> {
       c.setOption('rtty_bits', 1);
     }
     if (mode.id != c.status.mode) c.chooseMode(mode.id);
-    c.sendFile(_file!.name, _text);
+    c.sendFile(_file!.name, _text, _file!.bytes.length);
   }
 
   Future<void> _export(ReceivedFile file, {required bool share}) async {
@@ -146,15 +250,32 @@ class _FilesPageState extends State<FilesPage> {
     body: SafeArea(
       child: ListenableBuilder(
         listenable: Listenable.merge([c, c.receivedFile]),
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(16),
+        builder: (context, _) => Column(
           children: [
-            Text('Send', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...c.outgoing == null ? _form() : _progress(c.outgoing!),
-            const Divider(height: 32),
-            Text('Received', style: Theme.of(context).textTheme.titleMedium),
-            ..._received(),
+            SizedBox(
+              height: 150,
+              // A change of frequency would spoil the file on the air.
+              child: IgnorePointer(
+                ignoring: c.transmitting,
+                child: WaterfallView(controller: c),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text('Send', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  ...c.outgoing == null ? _form() : _progress(c.outgoing!),
+                  const Divider(height: 32),
+                  Text(
+                    'Received',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  ..._received(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -173,10 +294,13 @@ class _FilesPageState extends State<FilesPage> {
         icon: const Icon(Icons.attach_file),
         label: Text(
           file == null
-              ? 'Choose a file, up to ${maxFileSize ~/ 1024} KB'
+              ? _picked?.name ??
+                    'Choose a photo, or a file up to ${maxFileSize ~/ 1024} KB'
               : '${file.name}, ${file.bytes.length} bytes',
         ),
       ),
+      if (_picked case final picked? when picked.picture != null)
+        ..._pictureOptions(picked),
       const SizedBox(height: 12),
       InkWell(
         key: const Key('file mode'),
@@ -227,6 +351,22 @@ class _FilesPageState extends State<FilesPage> {
           _encode();
         },
       ),
+      if (c.fileError.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text(
+          c.fileError,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ],
+      if (mode != null && needsCleanLink(mode)) ...[
+        const SizedBox(height: 12),
+        const Text(
+          'Too fast for a phone that lies next to the radio or another phone: '
+          'the echo of the room destroys it. Use a cable, or for example '
+          'BPSK-500 or 8PSK-250F.',
+          key: Key('clean link'),
+        ),
+      ],
       const SizedBox(height: 12),
       Row(
         children: [
@@ -263,7 +403,7 @@ class _FilesPageState extends State<FilesPage> {
           backgroundColor: Theme.of(context).colorScheme.error,
           foregroundColor: Theme.of(context).colorScheme.onError,
         ),
-        onPressed: () => c.engine.receive(immediate: true),
+        onPressed: c.stopTransmitting,
         icon: const Icon(Icons.stop),
         label: const Text('Stop'),
       ),
@@ -272,12 +412,9 @@ class _FilesPageState extends State<FilesPage> {
 
   List<Widget> _received() {
     final files = c.receivedFiles();
-    final progress = c.incomingProgress;
+    final incoming = c.incomingFile;
     return [
-      if (progress != null) ...[
-        Text('Receiving a file: ${(100 * progress).round()}%'),
-        LinearProgressIndicator(value: progress),
-      ],
+      if (incoming != null) IncomingFileView(file: incoming),
       if (files.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 12),

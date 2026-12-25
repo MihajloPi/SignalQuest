@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Sends text with a modem and decodes the resulting audio with the same modem.
 //   loopback --list
 //   loopback <mode id> [noise rms relative to signal peak = 0.02] [signal peak

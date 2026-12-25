@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Estimates the signal-to-noise ratio of the selected signal from the
 // spectrum, in the same way for every mode.
 #ifndef FLDIGI_HEADLESS_SNR_METER_H_

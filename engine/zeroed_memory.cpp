@@ -1,3 +1,6 @@
+// Copyright (C) 2026 MihajloPi and SignalQuest contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Makes new objects start as zeros.
 //
 // Several modems read members that their constructors leave unset. What they
