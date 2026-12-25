@@ -18,7 +18,8 @@ also give them the source code of that version under the same licence.
 | --- | --- | --- | --- |
 | [fldigi](https://sourceforge.net/projects/fldigi/) 4.2.13, Dave Freese W1HKJ and [others](../fldigi/AUTHORS) | `fldigi/` | GPL-3.0-or-later (a few files GPL-2.0-or-later or LGPL-3.0-or-later) | [GPL-3.0](../app/assets/licenses/GPL-3.0.txt) |
 | MMSSTV modem, Makoto Mori JE3HHT and Nobuyuki Oba | `engine/third_party/mmsstv/` | LGPL-3.0-or-later | [LGPL-3.0](../app/assets/licenses/LGPL-3.0.txt) |
-| [Open KG-STV](https://github.com/MihajloPi/open-kgstv), ported to C++ | `engine/kgstv/` | MIT | [text](../app/assets/licenses/open-kgstv.txt) |
+| [Open KG-STV](https://github.com/DH5DAX/open-kgstv), Michael Beck DH5DAX and contributors, ported to C++ | `engine/kgstv/` | MIT | [text](../app/assets/licenses/open-kgstv.txt) |
+| MFSK code for Olivia and Contestia, Pawel Jalocha | `fldigi/src/include/jalocha/` | Part of fldigi; the files name only their copyright | see below |
 | tiniconv | `fldigi/src/libtiniconv/` | LGPL-2.0-only | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
 | Locator functions of Hamlib | `fldigi/src/misc/locator.cxx` | LGPL-2.0-or-later | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
 | SCAMP protocol, Daniel Marks | `fldigi/src/scamp/scamp_protocol.cxx` | zlib-style | [text](../app/assets/licenses/scamp.txt) |
@@ -33,6 +34,11 @@ also give them the source code of that version under the same licence.
 tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
 licence lets anybody use it under any later version of the ordinary GPL, so it
 fits in a GPL-3 program.
+
+Five files of fldigi name no licence (`fsq_varicode.cxx`, `ifkp_varicode.cxx`,
+`audio_alert.h`, `crc8.h` and `pj_mfsk.h`), and seven more in `jalocha/` name only
+their copyright. They are used under the licence of fldigi as a whole, which has
+distributed them that way for years.
 
 The files written for SignalQuest are copyright (C) 2026 MihajloPi and SignalQuest
 contributors, under the GPL, version 3 or later. Every source file names its
