@@ -2,13 +2,31 @@
 
 # SignalQuest
 
-Digital modes for amateur radio on an Android phone: text, pictures, radiograms
+Digital modes for amateur radio on Android phones and tablets: text, pictures, radiograms
 and small files. SignalQuest uses the modems of
 [fldigi](https://sourceforge.net/projects/fldigi/) with a touch interface, and
 adds SSTV and KG-STV.
 
 It works through the microphone and speaker, or through an audio cable on the
 headphone jack or USB-C.
+
+## Screenshots
+
+| Text modes | Sending a picture | Choosing a mode |
+| :---: | :---: | :---: |
+| <img src="docs/images/main.png" width="250" alt="Main screen with waterfall, received and sent text"> | <img src="docs/images/sstv-sending.png" width="250" alt="SSTV picture with callsigns, a line shows the progress"> | <img src="docs/images/modes.png" width="250" alt="Modes divided into text, images, mixed and other"> |
+
+| Map and signal paths | Weather and storm warning | Files with error correction |
+| :---: | :---: | :---: |
+| <img src="docs/images/map.png" width="250" alt="Globe with short and long path to Tokyo"> | <img src="docs/images/weather.png" width="250" alt="Current weather and thunderstorm check"> | <img src="docs/images/files.png" width="250" alt="Sending and receiving files"> |
+
+A tablet in **Auto** recognizes the picture that the phone above is sending through
+its loudspeaker, here Robot 36 with the echoes of the room:
+
+<img src="docs/images/tablet-receiving.png" width="800" alt="Tablet receiving an SSTV picture in landscape">
+
+The Earth in the pictures: [Meteosat-12, EUMETSAT](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg). YT3ALT is an
+invented callsign.
 
 ## What it does
 
@@ -24,11 +42,11 @@ headphone jack or USB-C.
 - **Reception in the background**, with a notification for each picture.
 - **Station tools**: macros, logbook with ADIF export, locator from the mobile
   network or satellites, sky view, map and globe with short and long path,
-  weather, SNR display, and CW that follows the speed of the other station.
+  weather with a thunderstorm warning, SNR display, and CW that follows the speed of the other station.
 
 ## Install
 
-Android 9 or later on a 64-bit ARM phone. Take `SignalQuest-arm64.apk` from the
+Android 9 or later on a 64-bit ARM phone or tablet. Take `SignalQuest-arm64.apk` from the
 Releases page, or from the newest successful run of the "Android APK" workflow,
 and open it on the phone.
 
@@ -54,7 +72,7 @@ most countries.
 
 - There is no PTT or rig control. Use VOX on the radio or the interface.
 - Not tested with a real radio, a USB audio interface or a wired headset yet.
-- Not tested on other phones than one Android phone with an arm64 processor.
+- Tested on one phone (Android 17) and one tablet (Android 14).
 
 ## Licence
 

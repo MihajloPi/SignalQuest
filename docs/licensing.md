@@ -29,6 +29,7 @@ also give them the source code of that version under the same licence.
 | LLVM libc++ (Android NDK) | linked into the native library | Apache-2.0 with LLVM exception | [text](../app/assets/licenses/llvm-libcxx.txt) |
 | Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
 | [GeoNames](https://www.geonames.org) cities | `app/assets/cities.tsv` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |
+| [Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg), EUMETSAT | Screenshots in `docs/images/`, not in the app | Free use with attribution | Named in the README |
 | [Natural Earth](https://www.naturalearthdata.com) map | `app/assets/world.txt` | public domain | [notice](../app/assets/licenses/data.txt) |
 
 tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
