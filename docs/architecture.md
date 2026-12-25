@@ -32,6 +32,7 @@ queues several times a second.
 | `sstv/`, `third_party/mmsstv/` | SSTV, with MMSSTV's demodulator |
 | `kgstv/` | KG-STV, a C++ port of Open KG-STV |
 | `waterfall.cpp`, `snr_meter.h`, `cw_speed.h` | Measurements |
+| `dsp/` | Array math with VOLK, or plain C++ without it; see [Performance](performance.md) |
 | `zeroed_memory.cpp` | New objects start as zeros, because several modems read unset members |
 | `platform_stubs.cpp`, `include/` | Replace fldigi's windows |
 
@@ -41,8 +42,9 @@ same fields in the same order.
 ## fldigi/
 
 The files come from fldigi 4.2.13 (commit `e7c3ab37`). Changes are inside
-`#ifdef FLDIGI_HEADLESS`, except an added `#include` in `scamp_protocol.h` and a
-corrected read beyond a buffer in `jalocha/pj_mfsk.h`, so they can be compared and merged easily.
+`#ifdef FLDIGI_HEADLESS`, except an added `#include` in `scamp_protocol.h`, a
+corrected read beyond a buffer in `jalocha/pj_mfsk.h`, the RSID search in
+`rsid.cpp` and the filter sum in `filters.h`, so they can be compared and merged easily.
 `engine/include` comes first in the include path and shadows fldigi's headers for
 windows and settings. The style of these files is left alone.
 

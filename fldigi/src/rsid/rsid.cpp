@@ -25,29 +25,30 @@
 // along with fldigi.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-#include <config.h>
+#include "rsid.h"
 
-#include <string>
-#include <cmath>
-#include <cstring>
+#include <config.h>
 #include <float.h>
 #include <samplerate.h>
 
-#include "rsid.h"
-#include "filters.h"
-#include "misc.h"
-#include "trx.h"
-#include "fl_digi.h"
-#include "configuration.h"
-#include "confdialog.h"
-#include "qrunner.h"
-#include "notify.h"
-#include "debug.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <string>
 
-#include "main.h"
 #include "arq_io.h"
-#include "data_io.h"
 #include "audio_alert.h"
+#include "confdialog.h"
+#include "configuration.h"
+#include "data_io.h"
+#include "debug.h"
+#include "filters.h"
+#include "fl_digi.h"
+#include "main.h"
+#include "misc.h"
+#include "notify.h"
+#include "qrunner.h"
+#include "trx.h"
 
 LOG_FILE_SOURCE(debug::LOG_MODEM);
 
@@ -159,7 +160,7 @@ void cRsId::reset() {
 
   memset(aInputSamples, 0, (RSID_ARRAY_SIZE * 2) * sizeof(float));
   memset(aFFTAmpl, 0, RSID_FFT_SIZE * sizeof(rs_fft_type));
-  memset(fft_buckets, 0, RSID_NTIMES * RSID_FFT_SIZE * sizeof(int));
+  memset(fft_buckets, 0, RSID_NTIMES * sizeof(fft_buckets[0]));
 
   for (int n = 0; n < RSID_ARRAY_SIZE; n++) aFFTcmplx[n] = cmplx(0, 0);
 
@@ -312,8 +313,8 @@ void cRsId::search(void) {
   }
 
   memmove(fft_buckets, &(fft_buckets[1][0]),
-          (RSID_NTIMES - 1) * RSID_FFT_SIZE * sizeof(int));
-  memset(&(fft_buckets[RSID_NTIMES - 1][0]), 0, RSID_FFT_SIZE * sizeof(int));
+          (RSID_NTIMES - 1) * sizeof(fft_buckets[0]));
+  memset(&(fft_buckets[RSID_NTIMES - 1][0]), 0, sizeof(fft_buckets[0]));
 
   CalculateBuckets(aFFTAmpl, bucket_low, bucket_high - RSID_NTIMES);
   CalculateBuckets(aFFTAmpl, bucket_low + 1, bucket_high - RSID_NTIMES);
@@ -697,21 +698,8 @@ void cRsId::apply(int iBin, int iSymbol, int extended) {
         progdefaults.disable_rsid_freq_change ? currfreq : rsidfreq);
 }
 
-inline int cRsId::HammingDistance(int iBucket, unsigned char *p2) {
-  int dist = 0;
-  for (int i = 0, j = 1; i < RSID_NSYMBOLS; i++, j += 2) {
-    if (fft_buckets[j][iBucket] != p2[i]) {
-      ++dist;
-      if (dist > hamming_resolution) break;
-    }
-  }
-  return dist;
-}
-
 bool cRsId::search_amp(int &bin_out, int &symbol_out, unsigned char *pcode) {
-  int i, j;
   int iDistanceMin = 1000;  // infinity
-  int iDistance = 1000;
   int iBin = -1;
   int iSymbol = -1;
 
@@ -726,17 +714,25 @@ bool cRsId::search_amp(int &bin_out, int &symbol_out, unsigned char *pcode) {
     prsid = rsid_ids_2;
   }
 
-  unsigned char *pc = 0;
-  for (i = 0; i < tblsize; i++) {
-    pc = pcode + i * RSID_NSYMBOLS;
-    for (j = nBinLow; j < nBinHigh - RSID_NTIMES; j++) {
-      iDistance = HammingDistance(j, pc);
-      if (iDistance < iDistanceMin) {
-        iDistanceMin = iDistance;
-        iSymbol = prsid[i].rs;
-        iBin = j;
-        if (iDistanceMin == 0) break;
-      }
+  // Counts the wrong symbols of one code for all bins at once, so that the
+  // compiler can compare many bins with one instruction.
+  const int bins = nBinHigh - RSID_NTIMES - nBinLow;
+  unsigned char distance[RSID_FFT_SIZE];
+  for (int i = 0; i < tblsize && iDistanceMin > 0; i++) {
+    const unsigned char *pc = pcode + i * RSID_NSYMBOLS;
+    memset(distance, 0, sizeof(distance));
+    for (int k = 0; k < RSID_NSYMBOLS; k++) {
+      const unsigned char *bucket = &fft_buckets[2 * k + 1][nBinLow];
+      const unsigned char symbol = pc[k];
+      for (int j = 0; j < bins; j++) distance[j] += bucket[j] != symbol;
+    }
+    unsigned char least = RSID_NSYMBOLS + 1;
+    for (int j = 0; j < bins; j++)
+      least = distance[j] < least ? distance[j] : least;
+    if (least < iDistanceMin && least <= RSID_NSYMBOLS) {
+      iDistanceMin = least;
+      iSymbol = prsid[i].rs;
+      iBin = nBinLow + (std::find(distance, distance + bins, least) - distance);
     }
   }
 

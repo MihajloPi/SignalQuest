@@ -28,6 +28,7 @@
 #define _FILTER_H
 
 #include "complex.h"
+#include "dsp/kernels.h"
 #ifndef M_PI
 #define M_PI (3.1415926535897932385)
 #endif
@@ -69,20 +70,7 @@ class C_FIR_filter {
   }
   inline double hamming(double x) { return 0.54 - 0.46 * cos(2 * M_PI * x); }
   inline double mac(const double *a, const double *b, unsigned int size) {
-    double sum = 0.0;
-    double sum2 = 0.0;
-    double sum3 = 0.0;
-    double sum4 = 0.0;
-    // Reduces read-after-write dependencies : Each subsum does not wait for the
-    // others. The CPU can therefore schedule each line independently.
-    for (; size > 3; size -= 4, a += 4, b += 4) {
-      sum += a[0] * b[0];
-      sum2 += a[1] * b[1];
-      sum3 += a[2] * b[2];
-      sum4 += a[3] * b[3];
-    }
-    for (; size; --size) sum += (*a++) * (*b++);
-    return sum + sum2 + sum3 + sum4;
+    return dsp::DotProduct(a, b, size);
   }
 
  protected:

@@ -106,6 +106,7 @@ most countries.
 | [Privacy](docs/privacy.md) | Permissions, and what leaves the phone |
 | [Building](docs/building.md) | Building the app and running the tests |
 | [Architecture](docs/architecture.md) | How the code is organized |
+| [Performance](docs/performance.md) | Processor time and memory, with and without VOLK |
 | [File transfer format](docs/file-transfer.md) | Writing a compatible program |
 | [Releasing](docs/releasing.md) | Signing key, GitHub workflow, versions |
 | [Licensing](docs/licensing.md) | All licences and what they require |

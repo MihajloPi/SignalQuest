@@ -47,6 +47,11 @@ target_include_directories(photo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${JPEG_DIR}/
 target_compile_options(photo PRIVATE -O2)
 target_link_libraries(photo PUBLIC ${JPEG_LIBRARY})
 
+option(SIGNALQUEST_VOLK "Use VOLK for array math" ON)
+if(SIGNALQUEST_VOLK)
+  include(cmake/volk.cmake)
+endif()
+
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../fldigi/src)
 file(GLOB TINICONV ${SRC}/libtiniconv/*.c)
 set(CORE
@@ -88,9 +93,18 @@ target_link_libraries(fldigi_core PUBLIC samplerate Threads::Threads)
 if(ANDROID)
   target_link_libraries(fldigi_core PUBLIC log)
 endif()
+if(SIGNALQUEST_VOLK)
+  target_sources(fldigi_core PRIVATE dsp/decimating_fir.cpp)
+  target_compile_definitions(fldigi_core PUBLIC SIGNALQUEST_VOLK)
+  target_link_libraries(fldigi_core PUBLIC volk)
+  add_dependencies(fldigi_core volk_build)
+endif()
 
 add_executable(loopback tests/loopback.cpp)
 target_link_libraries(loopback fldigi_core)
+
+add_executable(rx_bench tests/rx_bench.cpp)
+target_link_libraries(rx_bench fldigi_core)
 
 add_executable(cw_speed tests/cw_speed.cpp)
 target_link_libraries(cw_speed fldigi_core)
@@ -111,6 +125,11 @@ add_executable(photo_test tests/photo_test.cpp)
 target_link_libraries(photo_test photo)
 
 enable_testing()
+if(SIGNALQUEST_VOLK)
+  add_executable(dsp_test tests/dsp_test.cpp)
+  target_link_libraries(dsp_test fldigi_core)
+  add_test(NAME dsp COMMAND dsp_test)
+endif()
 add_test(NAME photo COMMAND photo_test)
 add_test(NAME radiogram COMMAND radiogram_test)
 add_test(NAME switch_send COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/switch_send.sh $<TARGET_FILE:switch_send> $<TARGET_FILE:loopback>)

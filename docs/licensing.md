@@ -26,6 +26,9 @@ also give them the source code of that version under the same licence.
 | PortAudio ring buffer, Ross Bencina and Phil Burk | `fldigi/src/include/ringbuffer.h` | MIT | [text](../app/assets/licenses/portaudio-ringbuffer.txt) |
 | [libsamplerate](https://github.com/libsndfile/libsamplerate) 0.2.2 | downloaded by CMake | BSD-2-Clause | [text](../app/assets/licenses/libsamplerate.txt) |
 | [libjpeg-turbo](https://libjpeg-turbo.org) 3.2.2 | downloaded by CMake | IJG and BSD-3-Clause | [text](../app/assets/licenses/libjpeg-turbo.txt) |
+| [VOLK](https://www.libvolk.org) 3.3.0, GNU Radio project | downloaded by CMake; `libvolk.so`, a library of its own | LGPL-3.0-or-later | [LGPL-3.0](../app/assets/licenses/LGPL-3.0.txt) |
+| [cpu_features](https://github.com/google/cpu_features), Google | part of `libvolk.so` | Apache-2.0, some files BSD | [text](../app/assets/licenses/cpu_features.txt) |
+| [Mako](https://www.makotemplates.org) 1.4.3 and MarkupSafe 3.0.4 | used while building VOLK, not in the app | MIT, BSD-3-Clause | |
 | LLVM libc++ (Android NDK) | linked into the native library | Apache-2.0 with LLVM exception | [text](../app/assets/licenses/llvm-libcxx.txt) |
 | Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
 | [GeoNames](https://www.geonames.org) cities | `app/assets/cities.tsv` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |

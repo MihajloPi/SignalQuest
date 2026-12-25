@@ -303,7 +303,12 @@ std::istream &operator>>(std::istream &input, cQsoRec &rec) {
 //======================================================================
 // class cQsoDb
 
+#ifdef FLDIGI_HEADLESS
+// The records grow when needed; room for 100000 took 300 MB.
+#define MAXRECS 0
+#else
 #define MAXRECS 100000
+#endif
 #define INCRRECS 10000
 
 cQsoDb::cQsoDb() {

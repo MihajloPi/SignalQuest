@@ -120,7 +120,8 @@ class cRsId {
   int iPrevBin;
   int iPrevSymbol;
 
-  int fft_buckets[RSID_NTIMES][RSID_FFT_SIZE];
+  // Symbols, 0 to 15
+  unsigned char fft_buckets[RSID_NTIMES][RSID_FFT_SIZE];
 
   bool bPrevTimeSliceValid2;
   int iPrevDistance2;
@@ -145,7 +146,6 @@ class cRsId {
   void setup_mode(int m);
 
   void CalculateBuckets(const rs_fft_type *pSpectrum, int iBegin, int iEnd);
-  inline int HammingDistance(int iBucket, unsigned char *p2);
   bool search_amp(int &bin_out, int &symbol_out, unsigned char *pcode_table);
   void apply(int iBin, int iSymbol, int extended);
 

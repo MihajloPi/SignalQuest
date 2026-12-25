@@ -10,7 +10,8 @@ import 'package:flutter/services.dart';
 /// Asset name (in assets/licenses) and the parts of the app it covers.
 const _licenses = {
   'GPL-3.0': ['SignalQuest', 'fldigi'],
-  'LGPL-3.0': ['MMSSTV'],
+  'LGPL-3.0': ['MMSSTV', 'VOLK'],
+  'cpu_features': ['cpu_features'],
   'LGPL-2.0': ['tiniconv', 'Hamlib locator'],
   'open-kgstv': ['Open KG-STV'],
   'scamp': ['SCAMP protocol'],

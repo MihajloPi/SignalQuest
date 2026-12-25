@@ -9,9 +9,11 @@
 | Android SDK platform | 37.0, build tools 37.0.0 |
 | Android NDK | 28.2.13676358 |
 | CMake from the Android SDK | 4.1.2 |
+| Python | 3, to build VOLK |
 
-For the modem tests on Linux: CMake 3.18 or later and a C++14 compiler. The first
-build downloads libsamplerate 0.2.2 and checks its hash.
+For the modem tests on Linux: CMake 3.18 or later, a C++14 compiler and Python 3.
+The first build downloads libsamplerate, libjpeg-turbo, VOLK and Mako, and checks
+their hashes. `-DSIGNALQUEST_VOLK=OFF` builds without VOLK.
 
 ## The app
 
@@ -41,6 +43,7 @@ and decode the result:
 | `modes` | A text or picture in every mode |
 | `radiogram` | Text and pictures in MFSK |
 | `cw_speed` | Measuring the speed of a CW station |
+| `dsp` | VOLK and the filters against plain C++ |
 
 Programs for experiments, in `build/engine`:
 
@@ -50,6 +53,8 @@ Programs for experiments, in `build/engine`:
     loopback --auto 99              recognition in the automatic mode
     sstv_test --file in.f32 out.ppm decode 11025 Hz float samples
     radiogram_test --receive MODE in.f32 8000 prefix
+    rx_bench 62 in.f32 20           processor time and memory of receiving
+    dsp_test x                      speed of VOLK
 
 To search for memory errors, build with `-DCMAKE_BUILD_TYPE=Debug
 -DFLDIGI_PLAIN_MEMORY=ON` and run `valgrind loopback 99`. Without that option

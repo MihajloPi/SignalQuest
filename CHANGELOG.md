@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Uses about 300 MB less memory: room for 100,000 log entries was reserved but
+  never used
+- The search for RSID is several times faster
+- Filters and the waterfall use VOLK
+
 ## 1.0.1 - 2026-12-25
 
 First version of SignalQuest, based on the modems of fldigi 4.2.13.

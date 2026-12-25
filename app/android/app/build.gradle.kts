@@ -30,6 +30,7 @@ android {
             cmake {
                 targets += "signalquest"
                 arguments += "-DANDROID_STL=c++_static"
+                abiFilters += "arm64-v8a"
             }
         }
     }

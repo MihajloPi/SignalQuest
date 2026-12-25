@@ -11,6 +11,7 @@
 #include <stdexcept>
 
 #include "configuration.h"
+#include "dsp/kernels.h"
 #include "misc.h"
 
 int IMAGE_WIDTH = DEFAULT_IMAGE_WIDTH;
@@ -35,6 +36,7 @@ waterfall::waterfall()
   if (!src_) throw std::runtime_error(src_strerror(err));
   wfft_ = new g_fft<double>(WF_FFTLEN);
   BlackmanWindow(&window_[0], WF_FFTLEN);
+  for (double &w : window_) w *= 2.0 / WF_FFTLEN;
 }
 
 waterfall::~waterfall() {
@@ -105,11 +107,10 @@ bool waterfall::fft() {
   for (int i = 0; i < WF_BLOCKSIZE; i++)
     circ_[WF_FFTLEN - WF_BLOCKSIZE + i] = out_[i] * gain;
 
-  const double vscale = 2.0 / WF_FFTLEN,
-               scale = WF_FFTLEN / (double)WF_SAMPLERATE;
+  const double scale = WF_FFTLEN / (double)WF_SAMPLERATE;
   std::fill(work_.begin(), work_.end(), 0.0);
   double *p = reinterpret_cast<double *>(&work_[0]);
-  for (int i = 0; i < WF_FFTLEN; i++) p[i] = window_[i] * circ_[i] * vscale;
+  dsp::Multiply(p, &window_[0], &circ_[0], WF_FFTLEN);
   wfft_->RealFFT(&work_[0]);
   for (int i = 1; i < IMAGE_WIDTH; i++)
     pwr_[i] = std::norm(work_[(int)round(scale * i)]);
