@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 - 2026-12-25
 
 - "Support the developer" in the settings of the version from GitHub
 - CW: the marker shows the width of the filter, not that of the mode before
