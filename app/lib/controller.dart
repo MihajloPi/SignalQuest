@@ -742,7 +742,7 @@ class Controller extends ChangeNotifier {
         if (c < file.chunks) c,
     ];
     message =
-        'Another station asks for ${requestedParts.length} missing parts of '
+        'Another station asks for ${missingParts(requestedParts.length)} of '
         '${file.name}. Open Files to send them.';
   }
 

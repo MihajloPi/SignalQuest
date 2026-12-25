@@ -20,13 +20,51 @@ headphone jack or USB-C.
 | :---: | :---: | :---: |
 | <img src="docs/images/map.png" width="250" alt="Globe with short and long path to Tokyo"> | <img src="docs/images/weather.png" width="250" alt="Current weather and thunderstorm check"> | <img src="docs/images/files.png" width="250" alt="Sending and receiving files"> |
 
-A tablet in **Auto** recognizes the picture that the phone above is sending through
-its loudspeaker, here Robot 36 with the echoes of the room:
+## On the air: phone and tablet
 
-<img src="docs/images/tablet-receiving.png" width="800" alt="Tablet receiving an SSTV picture in landscape">
+Everything below went from loudspeaker to microphone across a room, without a
+cable; the stripes in the pictures are its echo. The phone is YT1GS in Nis, the
+tablet plays AJ7GO in Florida.
 
-The Earth in the pictures: [Meteosat-12, EUMETSAT](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg). YT3ALT is an
-invented callsign.
+### An SSTV contact
+
+| | |
+| --- | --- |
+| 1. YT1GS calls CQ | <img src="docs/images/contact-1.png" alt="CQ picture sent by the phone and received by the tablet"> |
+| 2. AJ7GO answers with a report | <img src="docs/images/contact-2.png" alt="Report sent by the tablet in landscape and received by the phone"> |
+| 3. YT1GS returns the report | <img src="docs/images/contact-3.png" alt="Report sent by the phone and received by the tablet in portrait"> |
+| 4. AJ7GO says 73 | <img src="docs/images/contact-4.png" alt="73 picture sent by the tablet in portrait and received by the phone"> |
+| 5. YT1GS says 73, both log the contact | <img src="docs/images/contact-5.png" alt="The filled log form"> |
+
+Slower formats show more detail. Robot 72 and PD120, with the format recognized by
+the tablet:
+
+<img src="docs/images/robot72.png" alt="Robot 72 picture on both devices">
+<img src="docs/images/pd120.png" alt="PD120 picture on both devices">
+
+### Text
+
+BPSK-125 in both directions, the mode recognized by its RSID:
+
+<img src="docs/images/text-phone-to-tablet.png" alt="Text from the phone to the tablet in portrait">
+<img src="docs/images/text-tablet-to-phone.png" alt="Text from the tablet in landscape to the phone">
+
+### Files
+
+A text file in PSK-250R can be read while it arrives. If a part is lost, here
+because the phone was muted for half a minute, the receiver asks for it and the
+sender repeats only that:
+
+<img src="docs/images/file.png" alt="A text file arriving on the tablet">
+<img src="docs/images/file-missing.png" alt="The phone offers to send the missing part, and the complete file on the tablet">
+
+Pictures: [the Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg),
+EUMETSAT; [the Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png),
+NASA; [aurora over Eielson Air Force Base](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg),
+United States Air Force. Texts: Wikipedia,
+[Slow-scan television](https://en.wikipedia.org/wiki/Slow-scan_television) and
+[Amateur radio](https://en.wikipedia.org/wiki/Amateur_radio),
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shortened.
 
 ## What it does
 
@@ -39,6 +77,7 @@ invented callsign.
   arrived.
 - **Radiograms**: text with pictures in between, in MFSK.
 - **Files** up to 64 KB with Reed-Solomon error correction, in any suitable mode.
+  The receiver can ask for parts that were lost.
 - **Reception in the background**, with a notification for each picture.
 - **Station tools**: macros, logbook with ADIF export, locator from the mobile
   network or satellites, sky view, map and globe with short and long path,

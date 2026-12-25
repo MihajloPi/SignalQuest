@@ -302,7 +302,7 @@ class FileRequest {
     }
     final line = _encodeLine(crc & 0xff, _requestNumber, payload);
     return ascii(
-      'de $callsign please repeat ${chunks.length} parts\n'
+      'de $callsign please send ${missingParts(chunks.length)}\n'
       '${line * _requestRepeats}de $callsign k\n',
     );
   }
@@ -313,6 +313,9 @@ class FileRequest {
           if (payload[4 + c ~/ 8] & 1 << (c % 8) != 0) c,
       ]);
 }
+
+String missingParts(int count) =>
+    count == 1 ? '1 missing part' : '$count missing parts';
 
 class _Announcement {
   const _Announcement(this.callsign, this.name, this.size);

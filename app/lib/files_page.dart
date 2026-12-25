@@ -370,7 +370,7 @@ class _FilesPageState extends State<FilesPage> {
               : () => c.sendFile(c.sentFile!, parts: c.requestedParts),
           icon: const Icon(Icons.replay),
           label: Text(
-            'Send ${c.requestedParts.length} missing parts of '
+            'Send ${missingParts(c.requestedParts.length)} of '
             '${ascii(c.sentFile!.name)}',
           ),
         ),
@@ -449,7 +449,8 @@ class _FilesPageState extends State<FilesPage> {
                 : c.requestMissingParts,
             icon: const Icon(Icons.replay),
             label: Text(
-              'Ask for ${incoming!.request!.chunks.length} missing parts',
+              'Ask for '
+              '${missingParts(incoming!.request!.chunks.length)}',
             ),
           ),
         ),
