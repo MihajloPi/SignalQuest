@@ -29,6 +29,7 @@ import 'package:signalquest/picture_store.dart';
 import 'package:signalquest/picture_view.dart';
 import 'package:signalquest/waterfall.dart';
 import 'package:signalquest/waterfall_colors.dart';
+import 'package:signalquest/waterfall_image.dart';
 import 'package:signalquest/platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -106,7 +107,15 @@ class FakeEngine implements Engine {
   }
 
   @override
-  Uint8List waterfall() => Uint8List(waterfallWidth * waterfallHeight * 4);
+  ({int total, Uint8List rgba}) waterfall(int rows) {
+    waterfallRows.add(rows);
+    return (
+      total: next.waterfallSeq,
+      rgba: Uint8List(waterfallWidth * rows * 4),
+    );
+  }
+
+  final waterfallRows = <int>[];
   Uint8List palette = Uint8List(0);
   @override
   void setWaterfallColors(Uint8List palette) => this.palette = palette;
@@ -1766,5 +1775,101 @@ void main() {
     );
     expect(controller.prefs.getString('look'), 'terminal');
     await finish(tester);
+  });
+
+  testWidgets('level and SNR do not redraw the whole screen', (tester) async {
+    await launch(tester);
+    var redrawn = 0;
+    controller.addListener(() => redrawn++);
+    for (var i = 1; i <= 10; i++) {
+      engine.next = StatusSnapshot(
+        state: EngineState.receiving,
+        mode: 1,
+        bandwidth: 31,
+        inputOk: true,
+        frequency: 1500.0 + i,
+        peak: i / 10,
+        snr: i.toDouble(),
+      );
+      engine.text.add(TextRun(TextKind.rx, '$i'));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.pump();
+    expect(find.text('1510 Hz'), findsOne);
+    expect(find.textContaining('10 dB'), findsOne);
+    expect(find.textContaining('12345678910', findRichText: true), findsOne);
+    // For the first text, and perhaps once because a second has passed.
+    expect(redrawn, lessThanOrEqualTo(2));
+    await finish(tester);
+  });
+
+  testWidgets('the waterfall loads only new rows', (tester) async {
+    // Row n has the red value n % 251; green tells the colors apart.
+    var total = 0, green = 0;
+    final loaded = <int>[];
+    final image = WaterfallImage((rows) {
+      loaded.add(rows);
+      final rgba = Uint8List(waterfallWidth * rows * 4);
+      for (var row = 0; row < rows; row++) {
+        final n = total - 1 - row;
+        for (var x = 0; x < waterfallWidth; x++) {
+          rgba.setAll((row * waterfallWidth + x) * 4, [
+            n < 0 ? 0 : n % 251,
+            green,
+            0,
+            255,
+          ]);
+        }
+      }
+      return (total: total, rgba: rgba);
+    });
+    addTearDown(image.dispose);
+
+    Future<void> check() async {
+      final recorder = ui.PictureRecorder();
+      image.paint(
+        Canvas(recorder),
+        Size(waterfallWidth.toDouble(), waterfallHeight.toDouble()),
+      );
+      final picture = await recorder.endRecording().toImage(
+        waterfallWidth,
+        waterfallHeight,
+      );
+      final data = (await picture.toByteData())!;
+      for (var row = 0; row < waterfallHeight && row < total; row++) {
+        final at = (row * waterfallWidth + 7) * 4;
+        expect(
+          (data.getUint8(at), data.getUint8(at + 1)),
+          ((total - 1 - row) % 251, green),
+          reason: 'row $row of $total',
+        );
+      }
+    }
+
+    await tester.runAsync(() async {
+      for (final step in [1, 1, 5, 9, 1, 40, 3, 100, 16, 17, 400, 1, 2]) {
+        total += step;
+        await image.update(total);
+        await check();
+      }
+      loaded.clear();
+      for (var i = 0; i < 40; i++) {
+        await image.update(++total);
+      }
+      await check();
+      expect(loaded.reduce((a, b) => a + b) / 40, lessThan(20));
+
+      green = 200;
+      await image.update(total, all: true);
+      await check();
+
+      // More rows arrive while the first ones are loaded.
+      total += 3;
+      final first = image.update(total);
+      total += 60;
+      await image.update(total);
+      await first;
+      await check();
+    });
   });
 }

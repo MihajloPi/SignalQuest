@@ -398,17 +398,20 @@ API int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind) {
   return n;
 }
 
-API void FdGetWaterfall(uint8_t *rgba) {
+API int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows) {
   std::lock_guard<std::mutex> l(store.m);
-  const size_t split = store.wf_top * FD_WF_WIDTH, size = store.wf.size();
-  for (size_t i = 0; i < size; i++, rgba += 4)
-    memcpy(rgba, store.palette[store.wf[(split + i) % size]], 4);
+  for (int row = 0; row < std::min(rows, FD_WF_HEIGHT); row++) {
+    const uint8_t *p =
+        &store.wf[(store.wf_top + row) % FD_WF_HEIGHT * FD_WF_WIDTH];
+    for (int x = 0; x < FD_WF_WIDTH; x++, rgba += 4)
+      memcpy(rgba, store.palette[p[x]], 4);
+  }
+  return store.st.waterfall_seq;
 }
 
 API void FdSetWaterfallColors(const uint8_t *rgb) {
   std::lock_guard<std::mutex> l(store.m);
   for (int i = 0; i < 256; i++) memcpy(store.palette[i], rgb + 3 * i, 3);
-  store.st.waterfall_seq++;
 }
 
 API int32_t FdReadRaster(uint8_t *buf, int32_t size, int32_t *height) {

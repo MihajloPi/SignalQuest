@@ -57,20 +57,27 @@ measured on 25 December 2026.
 
 ## The whole app
 
-Version 1.0.1 and the new version on the same phone, screen on, receiving MFSK-32
-from the microphone; mean of three rounds in which the two took turns. Here
-100 % is one core, and Android chose the cores and their speed.
+The app on the same phone, screen on, receiving MFSK-32 from the microphone. The
+versions took turns, in three rounds for the first step and two for the second.
+Here 100 % is one core, and Android chose the cores and their speed.
 
-| | 1.0.1 | New |
-| --- | ---: | ---: |
-| Memory of the native code (native heap) | 332 MB | 26 MB |
-| Memory of the app (PSS) | 463 MB | 154 MB |
-| Processor, whole app | 95 % | 91 % |
-| of that, signal processing | 15 % | 12 % |
-| of that, interface thread | 46 % | 46 % |
+| | 1.0.1 | VOLK and fixes | Less drawing |
+| --- | ---: | ---: | ---: |
+| Processor, whole app | 95 % | 92 % | 56 % |
+| of that, interface thread | 46 % | 46 % | 23 % |
+| Memory of the native code (native heap) | 332 MB | 26 MB | 25 MB |
+| Memory of the app (PSS) | 463 MB | 153 MB | 147 MB |
 
-Most of the work on the screen is drawing, which VOLK cannot change. Reception
-with the screen off was not measured.
+"Less drawing" means:
+
+- The level, the quality, the SNR and the frequency change about 16 times a second.
+  They now redraw only themselves (`Controller.live`), and received text only the
+  text (`Controller.logChanged`). Before, each change built the whole screen again.
+- The waterfall is kept in strips (`waterfall_image.dart`). A new row loads up to
+  about 20 rows instead of all 160.
+- A new row and the new level appear in the same picture of the screen, not in two.
+
+Reception with the screen off was not measured.
 
 ## Where VOLK is used
 

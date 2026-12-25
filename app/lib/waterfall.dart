@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
 import 'engine.dart';
+import 'waterfall_image.dart';
 
 /// Shows raw RGBA pixels, scaled to the available space.
 class PixelView extends StatefulWidget {
@@ -108,18 +109,14 @@ class WaterfallView extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               const ColoredBox(color: Color(0xFF000018)),
-              ValueListenableBuilder(
-                valueListenable: controller.waterfall,
-                builder: (context, rgba, _) => rgba == null
-                    ? const SizedBox()
-                    : PixelView(
-                        rgba: rgba,
-                        width: waterfallWidth,
-                        height: waterfallHeight,
-                      ),
+              RepaintBoundary(
+                child: CustomPaint(painter: _RowsPainter(controller.waterfall)),
+              ),
+              const RepaintBoundary(
+                child: CustomPaint(painter: _ScalePainter()),
               ),
               ListenableBuilder(
-                listenable: controller,
+                listenable: Listenable.merge([controller, controller.live]),
                 builder: (context, _) => CustomPaint(
                   painter: _MarkerPainter(
                     controller.status.frequency,
@@ -134,6 +131,17 @@ class WaterfallView extends StatelessWidget {
       );
     },
   );
+}
+
+class _RowsPainter extends CustomPainter {
+  _RowsPainter(this.image) : super(repaint: image);
+  final WaterfallImage image;
+
+  @override
+  void paint(Canvas canvas, Size size) => image.paint(canvas, size);
+
+  @override
+  bool shouldRepaint(_RowsPainter old) => old.image != image;
 }
 
 class _MarkerPainter extends CustomPainter {
@@ -157,7 +165,22 @@ class _MarkerPainter extends CustomPainter {
     for (final dx in [x - half, x + half]) {
       canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), line);
     }
+  }
 
+  @override
+  bool shouldRepaint(_MarkerPainter old) =>
+      old.frequency != frequency ||
+      old.bandwidth != bandwidth ||
+      old.transmitting != transmitting;
+}
+
+/// The frequencies along the top.
+class _ScalePainter extends CustomPainter {
+  const _ScalePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final perHz = size.width / WaterfallView._span;
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, 16),
       Paint()..color = Colors.black54,
@@ -178,10 +201,7 @@ class _MarkerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MarkerPainter old) =>
-      old.frequency != frequency ||
-      old.bandwidth != bandwidth ||
-      old.transmitting != transmitting;
+  bool shouldRepaint(_ScalePainter old) => false;
 }
 
 /// Feld Hell "text": every column is drawn as received, newest on the right.

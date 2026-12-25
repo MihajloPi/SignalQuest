@@ -26,10 +26,26 @@ import 'station.dart';
 import 'storm.dart';
 import 'storm_job.dart';
 import 'waterfall_colors.dart';
+import 'waterfall_image.dart';
 import 'weather.dart';
 import 'world.dart';
 
 /// One stretch of the receive window written by the same source.
+/// Tells its listeners that something has changed, without saying what.
+class Signal extends ChangeNotifier {
+  bool _disposed = false;
+
+  void notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
 class LogEntry {
   LogEntry(this.kind, this.text) : picture = null;
 
@@ -134,7 +150,19 @@ class Controller extends ChangeNotifier {
   late AudioPort outputPort = _savedPort('audio_out');
 
   /// Changes whenever the corresponding image should be drawn again.
-  final waterfall = ValueNotifier<Uint8List?>(null);
+  late final waterfall = WaterfallImage(engine.waterfall);
+
+  /// Tells when only the level, the quality, the SNR, the frequency or
+  /// [message] has changed. That happens many times a second, so the screen
+  /// does not listen to it as a whole.
+  final live = Signal();
+
+  /// Tells when text was added to [log].
+  final logChanged = Signal();
+
+  // Some things depend on the time alone, such as a transfer that stopped.
+  static const _longestSilence = Duration(seconds: 1);
+  DateTime _lastNotice = DateTime(0);
   final raster = ValueNotifier<List<Uint8List>>(const []);
   final picture = ValueNotifier<PictureData?>(null);
 
@@ -409,16 +437,27 @@ class Controller extends ChangeNotifier {
     _keepRunning();
     if (status.mode != old.mode) message = secondary = '';
     var changed = _checkInput();
+    var textAdded = false, messageChanged = false;
     for (final run in engine.readText()) {
+      final before = _receivedState;
       _append(run);
+      switch (run.kind) {
+        case TextKind.status || TextKind.secondary:
+          messageChanged = true;
+        case TextKind.callsign:
+          changed = true;
+        default:
+          textAdded = true;
+          changed |= outgoing != null || before != _receivedState;
+      }
       if (run.kind == TextKind.rx) {
         final text = _recentText + run.text;
         _recentText = text.substring(math.max(0, text.length - 40));
       }
-      changed = true;
     }
+    Future<void>? waterfallLoads;
     if (status.waterfallSeq != old.waterfallSeq && !inBackground) {
-      waterfall.value = engine.waterfall();
+      waterfallLoads = waterfall.update(status.waterfallSeq);
     }
     if (status.rasterSeq != old.rasterSeq) _readRaster();
     if (status.pictureSeq != old.pictureSeq && status.pictureWidth > 0) {
@@ -465,19 +504,28 @@ class Controller extends ChangeNotifier {
       raster.value = const [];
     }
     if (changed ||
-        status.frequency != old.frequency ||
-        status.metric != old.metric ||
-        status.peak != old.peak ||
+        DateTime.now().difference(_lastNotice) >= _longestSilence ||
         status.state != old.state ||
         status.mode != old.mode ||
         status.bandwidth != old.bandwidth ||
         status.cwRxWpm != old.cwRxWpm ||
-        status.snr != old.snr ||
         status.txPercent != old.txPercent ||
         status.txScan != old.txScan ||
         status.inputOk != old.inputOk ||
         status.outputOk != old.outputOk) {
+      _lastNotice = DateTime.now();
       notifyListeners();
+    }
+    if (textAdded) logChanged.notify();
+    if (messageChanged ||
+        status.frequency != old.frequency ||
+        status.metric != old.metric ||
+        status.peak != old.peak ||
+        status.snr != old.snr) {
+      // Together with the new row, the screen is drawn once instead of twice.
+      waterfallLoads == null
+          ? live.notify()
+          : unawaited(waterfallLoads.then((_) => live.notify()));
     }
   }
 
@@ -536,6 +584,10 @@ class Controller extends ChangeNotifier {
         ? all.sublist(all.length - _maxRaster)
         : all;
   }
+
+  /// What received text can change besides the end of [log].
+  Object get _receivedState =>
+      (log.isEmpty, _fileProgress, _incomingState, requestedParts, message);
 
   void _append(TextRun run) {
     if (run.kind == TextKind.rx) _receiveFiles(run.text);
@@ -904,6 +956,7 @@ class Controller extends ChangeNotifier {
   void setWaterfallColors(WaterfallColors colors) {
     waterfallColors.value = colors;
     engine.setWaterfallColors(colors.palette);
+    unawaited(waterfall.update(status.waterfallSeq, all: true));
     prefs.setString('waterfall_colors', colors.id);
   }
 
@@ -912,6 +965,7 @@ class Controller extends ChangeNotifier {
     if (id == waterfallColors.value.id) return;
     waterfallColors.value = await WaterfallColors.load(id);
     engine.setWaterfallColors(waterfallColors.value.palette);
+    unawaited(waterfall.update(status.waterfallSeq, all: true));
   }
 
   late QthStyle qthStyle =
@@ -1157,6 +1211,8 @@ class Controller extends ChangeNotifier {
     stop();
     _stormTimer?.cancel();
     waterfall.dispose();
+    live.dispose();
+    logChanged.dispose();
     raster.dispose();
     picture.dispose();
     composer.dispose();

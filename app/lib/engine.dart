@@ -159,7 +159,10 @@ abstract class Engine {
 
   StatusSnapshot status();
   List<TextRun> readText();
-  Uint8List waterfall();
+
+  /// The newest rows of the waterfall as RGBA, newest first, and the number of
+  /// all rows so far.
+  ({int total, Uint8List rgba}) waterfall(int rows);
 
   /// Sets 256 colors of 3 bytes, from no signal to the strongest one.
   void setWaterfallColors(Uint8List palette);
@@ -395,8 +398,8 @@ class NativeEngine implements Engine {
   late final _readRaster = _readBuf('FdReadRaster');
   late final _getWaterfall = _lib
       .lookupFunction<
-        Void Function(Pointer<Uint8>),
-        void Function(Pointer<Uint8>)
+        Int32 Function(Pointer<Uint8>, Int32),
+        int Function(Pointer<Uint8>, int)
       >('FdGetWaterfall');
   late final _getPicture = _pictureReader('FdGetPicture');
   late final _getSavedPicture = _pictureReader('FdGetSavedPicture');
@@ -533,10 +536,11 @@ class NativeEngine implements Engine {
   });
 
   @override
-  Uint8List waterfall() {
-    _getWaterfall(_wf);
-    return Uint8List.fromList(
-      _wf.asTypedList(waterfallWidth * waterfallHeight * 4),
+  ({int total, Uint8List rgba}) waterfall(int rows) {
+    final total = _getWaterfall(_wf, rows);
+    return (
+      total: total,
+      rgba: Uint8List.fromList(_wf.asTypedList(waterfallWidth * rows * 4)),
     );
   }
 

@@ -6,6 +6,7 @@
   never used
 - The search for RSID is several times faster
 - Filters and the waterfall use VOLK
+- The screen needs about half as much processor time while receiving
 
 ## 1.0.1 - 2026-12-25
 

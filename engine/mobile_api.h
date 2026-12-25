@@ -88,7 +88,9 @@ void FdGetStatus(FdStatus *out);
  * 4 status message. Returns its length, 0 if there is none. Never splits a
  * UTF-8 sequence. */
 int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind);
-void FdGetWaterfall(uint8_t *rgba); /* FD_WF_WIDTH * FD_WF_HEIGHT * 4 */
+/* The newest rows, up to FD_WF_HEIGHT, each of FD_WF_WIDTH * 4 bytes. Returns
+ * waterfall_seq, which counts all rows, for exactly these rows. */
+int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows);
 /* 256 colors of 3 bytes, from no signal to the strongest one */
 void FdSetWaterfallColors(const uint8_t *rgb);
 /* Feld Hell: takes whole columns of *height grey bytes; returns the count */

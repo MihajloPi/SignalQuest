@@ -198,7 +198,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           actions: [
-            LookReadout('${c.status.frequency.round()} Hz'),
+            RepaintBoundary(
+              child: ListenableBuilder(
+                listenable: c.live,
+                builder: (_, _) =>
+                    LookReadout('${c.status.frequency.round()} Hz'),
+              ),
+            ),
             IconButton(
               tooltip: 'Files',
               onPressed: () => _open(FilesPage(controller: c)),
@@ -292,10 +298,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_isFax) return _FaxView(controller: c);
     if (mode?.group == 'Measurement' && mode?.name != 'WWV') {
       return Center(
-        child: Text(
-          c.message.isEmpty ? 'Tap the signal in the waterfall' : c.message,
-          style: Theme.of(context).textTheme.headlineSmall,
-          textAlign: TextAlign.center,
+        child: ListenableBuilder(
+          listenable: c.live,
+          builder: (context, _) => Text(
+            c.message.isEmpty ? 'Tap the signal in the waterfall' : c.message,
+            style: Theme.of(context).textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
@@ -569,11 +578,16 @@ class _Meters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = controller.status;
     final small = Theme.of(context).textTheme.labelSmall;
     final squelch = controller.options['squelch_on'] != 0;
-    Widget bar(double v, Color colour, {bool rising = false}) => Expanded(
-      child: LookMeter(value: v, color: colour, rising: rising),
+    // Only these parts change many times a second.
+    Widget live(Widget Function(StatusSnapshot) build) => Expanded(
+      child: RepaintBoundary(
+        child: ListenableBuilder(
+          listenable: controller.live,
+          builder: (_, _) => build(controller.status),
+        ),
+      ),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -582,10 +596,21 @@ class _Meters extends StatelessWidget {
           Row(
             children: [
               Text('Level ', style: small),
-              bar(levelBar(s.peak), s.peak > 0.95 ? Colors.red : Colors.green),
+              live(
+                (s) => LookMeter(
+                  value: levelBar(s.peak),
+                  color: s.peak > 0.95 ? Colors.red : Colors.green,
+                ),
+              ),
               const SizedBox(width: 12),
               Text('Quality ', style: small),
-              bar(s.metric / 100, Colors.amber, rising: true),
+              live(
+                (s) => LookMeter(
+                  value: s.metric / 100,
+                  color: Colors.amber,
+                  rising: true,
+                ),
+              ),
               const SizedBox(width: 8),
               FilterChip(
                 key: const Key('auto'),
@@ -610,20 +635,26 @@ class _Meters extends StatelessWidget {
           ),
           Row(
             children: [
-              Tooltip(
-                message: 'Signal-to-noise ratio in 2500 Hz',
-                child: Text(
-                  describeSnr(controller.waiting ? null : s.snr),
-                  style: small,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '${controller.message}  ${controller.secondary}'.trim(),
-                  style: small,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              live(
+                (s) => Row(
+                  children: [
+                    Tooltip(
+                      message: 'Signal-to-noise ratio in 2500 Hz',
+                      child: Text(
+                        describeSnr(controller.waiting ? null : s.snr),
+                        style: small,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${controller.message}  ${controller.secondary}'.trim(),
+                        style: small,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               // Reverse prevents most modes from decoding, so never hide it
@@ -652,7 +683,12 @@ class _LogView extends StatelessWidget {
   static const _pictureHeight = 280.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller.logChanged,
+    builder: (context, _) => _entries(context),
+  );
+
+  Widget _entries(BuildContext context) {
     final parts = <Widget>[];
     var texts = <LogEntry>[];
     void endText() {
