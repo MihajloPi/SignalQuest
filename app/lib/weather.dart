@@ -7,6 +7,9 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ascii.dart';
 import 'locator.dart';
@@ -62,6 +65,7 @@ class WeatherReport {
     this.clouds,
     this.visibility,
     this.time,
+    this.json = const {},
   });
 
   factory WeatherReport.fromJson(Map<String, Object?> json) {
@@ -74,6 +78,7 @@ class WeatherReport {
     final clouds = json['clouds'] as Map<String, Object?>? ?? const {};
     final time = json['dt'] as num?;
     return WeatherReport(
+      json: json,
       text: describeWeather(json),
       description: condition['description'] as String? ?? '',
       icon: condition['icon'] as String? ?? '',
@@ -90,6 +95,9 @@ class WeatherReport {
           : DateTime.fromMillisecondsSinceEpoch(time.toInt() * 1000),
     );
   }
+
+  /// The answer of OpenWeatherMap.
+  final Map<String, Object?> json;
 
   /// One ASCII line for the air.
   final String text;
@@ -140,7 +148,63 @@ String? weatherKeyProblem(String key) {
   return null;
 }
 
+/// Keeps the last report, also when the app is closed, so that OpenWeatherMap
+/// is not asked twice within [maxAge] for the same place.
+class WeatherCache {
+  WeatherCache(this.prefs);
+  final SharedPreferences prefs;
+
+  static const maxAge = Duration(minutes: 10);
+  static const _key = 'weather_report';
+
+  WeatherReport? get(String locator, DateTime now) {
+    try {
+      final saved =
+          jsonDecode(prefs.getString(_key) ?? '') as Map<String, Object?>;
+      final age = now.difference(
+        DateTime.fromMillisecondsSinceEpoch(saved['fetched']! as int),
+      );
+      if (saved['locator'] != locator || age.isNegative || age >= maxAge) {
+        return null;
+      }
+      return WeatherReport.fromJson(saved['report']! as Map<String, Object?>);
+    } on Object {
+      return null; // nothing saved, or by another version
+    }
+  }
+
+  Future<void> put(String locator, WeatherReport report, DateTime now) =>
+      prefs.setString(
+        _key,
+        jsonEncode({
+          'locator': locator,
+          'fetched': now.millisecondsSinceEpoch,
+          'report': report.json,
+        }),
+      );
+}
+
 class WeatherService {
+  /// OpenWeatherMap's picture for the icon [code]; null if there is none.
+  Future<Uint8List?> icon(String code) async {
+    if (!RegExp(r'^\d\d[dn]$').hasMatch(code)) return null;
+    final client = HttpClient()..connectionTimeout = _timeout;
+    try {
+      final request = await client.getUrl(
+        Uri.https('openweathermap.org', '/img/wn/$code@2x.png'),
+      );
+      final response = await request.close().timeout(_timeout);
+      if (response.statusCode != HttpStatus.ok) return null;
+      final bytes = BytesBuilder();
+      await response.forEach(bytes.add).timeout(_timeout);
+      return bytes.takeBytes();
+    } on Exception {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   static const _host = 'api.openweathermap.org';
   static const _timeout = Duration(seconds: 15);
 

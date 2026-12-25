@@ -22,6 +22,8 @@ import 'platform.dart';
 import 'radiogram_page.dart';
 import 'positioning.dart';
 import 'station.dart';
+import 'storm.dart';
+import 'storm_job.dart';
 import 'weather.dart';
 import 'world.dart';
 
@@ -51,7 +53,9 @@ class Controller extends ChangeNotifier {
     this.logbook, {
     this.positioning = const Positioning(),
     WeatherService? weather,
-  }) : _weather = weather ?? WeatherService() {
+    StormService? stormService,
+  }) : _weather = weather ?? WeatherService(),
+       _stormService = stormService ?? StormService() {
     for (final e in optionDefaults.entries) {
       options[e.key] = prefs.getDouble(e.key) ?? e.value;
     }
@@ -98,6 +102,7 @@ class Controller extends ChangeNotifier {
   final Logbook logbook;
   final Positioning positioning;
   final WeatherService _weather;
+  final StormService _stormService;
 
   final options = <String, double>{};
 
@@ -148,6 +153,10 @@ class Controller extends ChangeNotifier {
   Future<void> start() async {
     if (_started) return;
     _started = true;
+    if (storms.enabled) {
+      unawaited(platform.watchStorms(on: true));
+      _watchStorms();
+    }
     microphoneDenied = !await platform.requestMicrophone();
     if (!_started) return;
     if (microphoneDenied) {
@@ -829,13 +838,23 @@ class Controller extends ChangeNotifier {
   String get weatherKey => prefs.getString('weather_key') ?? '';
   void setWeatherKey(String key) {
     prefs.setString('weather_key', cleanWeatherKey(key));
-    _report = null;
+    // The new key should be tried at once.
+    prefs.remove('storm_tried');
   }
 
-  static const _weatherAge = Duration(minutes: 10);
-  WeatherReport? _report;
-  String _reportLocator = '';
-  DateTime _reportTime = DateTime(0);
+  late final _weatherCache = WeatherCache(prefs);
+
+  /// The picture for a kind of weather. Each is downloaded only once.
+  Future<Uint8List?> weatherIcon(String code) async {
+    final file = File('${logbook.file.parent.path}/weather/$code.png');
+    if (file.existsSync()) return file.readAsBytesSync();
+    final png = await _weather.icon(code);
+    if (png != null) {
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(png);
+    }
+    return png;
+  }
 
   /// The current weather at the own locator. Throws a [WeatherException].
   Future<WeatherReport> weather() async {
@@ -852,23 +871,60 @@ class Controller extends ChangeNotifier {
     if (weatherKeyProblem(weatherKey) case final problem?) {
       throw WeatherException(problem);
     }
+    await prefs.reload(); // the background job may have asked
     final now = DateTime.now();
-    final old = _report;
-    if (old != null &&
-        _reportLocator == locator &&
-        now.difference(_reportTime) < _weatherAge) {
-      return old;
-    }
+    if (_weatherCache.get(locator, now) case final report?) return report;
     final report = await _weather.fetch(point, weatherKey);
-    _report = report;
-    _reportLocator = locator;
-    _reportTime = now;
+    await _weatherCache.put(locator, report, now);
     return report;
   }
 
   void setStation(String key, String value) {
     prefs.setString(key, station[key] = value.trim());
     if (key == 'mycall') engine.setCallsign(station[key]!);
+    notifyListeners();
+  }
+
+  late final storms = StormWatch(
+    prefs,
+    _stormService,
+    (report) => platform.notifyStorm(stormNotice(report)),
+  );
+  Timer? _stormTimer;
+
+  /// Why the last check for thunderstorms failed; empty if it did not.
+  String stormError = '';
+
+  Future<void> setStormWatch({required bool on}) async {
+    await storms.setEnabled(value: on);
+    stormError = '';
+    notifyListeners();
+    await platform.watchStorms(on: on);
+    _watchStorms();
+  }
+
+  /// Checks now and then every few minutes, while the app runs.
+  void _watchStorms() {
+    _stormTimer?.cancel();
+    _stormTimer = null;
+    if (!storms.enabled) return;
+    _stormTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(checkStorms()),
+    );
+    unawaited(checkStorms());
+  }
+
+  /// Only asks OpenWeatherMap if the last answer is old, or with [force].
+  Future<void> checkStorms({bool force = false}) async {
+    try {
+      await storms.check(force: force);
+      stormError = '';
+    } on WeatherException catch (e) {
+      stormError = e.message;
+    } on Exception {
+      stormError = 'Could not check for thunderstorms';
+    }
     notifyListeners();
   }
 
@@ -1010,6 +1066,7 @@ class Controller extends ChangeNotifier {
   @override
   void dispose() {
     stop();
+    _stormTimer?.cancel();
     waterfall.dispose();
     raster.dispose();
     picture.dispose();

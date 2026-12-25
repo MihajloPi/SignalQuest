@@ -1,6 +1,8 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'ascii.dart';
@@ -131,6 +133,19 @@ class _SettingsPageState extends State<SettingsPage> {
       leading: const Icon(Icons.wb_sunny_outlined),
       title: const Text('Show the weather now'),
       onTap: () => showWeather(context, c),
+    ),
+    SwitchListTile(
+      key: const Key('storm_watch'),
+      secondary: const Icon(Icons.thunderstorm),
+      title: const Text('Thunderstorm warning'),
+      subtitle: Text(
+        c.storms.enabled
+            ? stormStatus(c)
+            : 'Checks the weather up to 75 km around your locator every 10 to '
+                  '15 minutes, also when the app is closed',
+      ),
+      value: c.storms.enabled,
+      onChanged: (v) => unawaited(c.setStormWatch(on: v)),
     ),
   ];
 

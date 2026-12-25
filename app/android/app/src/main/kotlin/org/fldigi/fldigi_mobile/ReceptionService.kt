@@ -33,6 +33,7 @@ class ReceptionService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        isRunning = true
         createChannels(this)
         val notification = ongoing(this, intent?.getStringExtra(EXTRA_TEXT) ?: "")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -50,6 +51,7 @@ class ReceptionService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         wakeLock?.release()
         wakeLock = null
         super.onDestroy()
@@ -68,6 +70,10 @@ class ReceptionService : Service() {
         private const val PICTURES = "pictures"
         private const val ONGOING_ID = 1
         private var nextPictureId = 100
+
+        /** Whether the microphone is used in the background. */
+        @Volatile var isRunning = false
+            private set
 
         /** Called when the user stops reception with the notification. */
         var onStopped: (() -> Unit)? = null

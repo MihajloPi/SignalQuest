@@ -73,6 +73,16 @@ class MainActivity : FlutterActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    override fun onStart() {
+        super.onStart()
+        StormNotice.isAppInUse = true
+    }
+
+    override fun onStop() {
+        StormNotice.isAppInUse = false
+        super.onStop()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.fldigi/platform")
@@ -110,6 +120,22 @@ class MainActivity : FlutterActivity() {
                             call.argument("text")!!,
                             call.argument("png")!!,
                         )
+                        result.success(null)
+                    }
+                    "watchStorms" -> {
+                        val isOn = call.arguments as Boolean
+                        StormJob.schedule(this, isOn)
+                        val permission = Manifest.permission.POST_NOTIFICATIONS
+                        if (
+                            isOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(permission), REQUEST_STORM)
+                        }
+                        result.success(null)
+                    }
+                    "notifyStorm" -> {
+                        StormNotice.show(this, call.arguments())
                         result.success(null)
                     }
                     "takePicture" -> takePicture(result)
@@ -443,6 +469,7 @@ class MainActivity : FlutterActivity() {
         const val REQUEST_FILE = 5
         const val REQUEST_PHOTO = 6
         const val REQUEST_NOTIFICATIONS = 7
+        const val REQUEST_STORM = 8
         const val FILE_TYPE = "application/octet-stream"
     }
 }

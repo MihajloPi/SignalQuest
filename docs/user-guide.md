@@ -165,7 +165,34 @@ long path. It needs the other station's locator.
 ## Weather
 
 `<WX>` needs a free API key from [OpenWeather](https://openweathermap.org),
-entered in **Settings > Weather**, and an internet connection.
+entered in **Settings > Weather**, and an internet connection. A report is used for
+10 minutes before the app asks again.
+
+### Thunderstorm warning
+
+**Settings > Weather > Thunderstorm warning** checks every 10 minutes while the
+app runs, and about every 15 minutes when it is closed:
+
+| Source | Possible | Warning |
+| --- | --- | --- |
+| Current weather at 24 points, 25, 50 and 75 km around your locator | 50 or 75 km away | 25 km away or less, or coming closer |
+| Hourly forecast at your place | Within 12 hours | Within an hour |
+| Official warnings about thunderstorms | Any | Orange or red, in force |
+
+It shows a bar on the main screen and a notification. The notification makes a
+sound only while the app is not in use, because a sound could key a transmitter
+that uses VOX.
+
+**Do not rely on it alone.** The data is not a lightning detector: it is about 10
+minutes old, small storms between the points can be missed, and Android may delay
+the checks to save the battery. Watch the sky and disconnect the antennas early.
+
+- The forecast and official warnings need the "One Call API 3.0" subscription of
+  OpenWeather. The app uses about 150 calls of it a day; look up the free amount
+  and set a limit in your account. Without it only the points are checked.
+- On some phones the app must be allowed to start by itself and to use the
+  battery without limits.
+- The place is your locator in the settings, not the position of the phone.
 
 ## When nothing is decoded
 

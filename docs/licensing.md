@@ -44,12 +44,13 @@ name none are under the GPL, version 3 or later, too.
 | Requirement | Reason | Status |
 | --- | --- | --- |
 | Full GPL text with the source | GPL section 4 | `LICENSE` |
-| Source of every published APK available to everyone who can get the APK | GPL section 6 | Public repository, with a tag per release |
+| Source of every published APK available to everyone who can get the APK | GPL section 6 | The repository is private: give the source of that version to everybody who gets the APK |
 | Licences and copyright notices inside the app | GPL, LGPL, BSD, MIT, Apache | Settings > SignalQuest |
 | "No warranty" and "free software" shown in the app | GPL section 5d | Settings > SignalQuest |
 | Statement that fldigi and MMSSTV were changed, and when | GPL and LGPL | Below |
 | Naming GeoNames, its licence and the changes | CC BY 4.0 | In the app and here |
-| Naming OpenWeather where its data is used | OpenWeather's terms | In the app; check the terms of your plan |
+| Not including OpenWeather's icons: no clear licence was found, so the app downloads them | Copyright | Kept on the phone only |
+| Naming OpenWeather where its data is used | OpenWeather's terms (ODbL) | In the app; check the terms of your plan |
 
 If the repository is private, you must still give the source to everybody who
 receives the APK. Publishing in a store does not change these duties, and no

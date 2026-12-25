@@ -12,6 +12,7 @@ import 'package:fldigi_mobile/engine.dart';
 import 'package:fldigi_mobile/home.dart';
 import 'package:fldigi_mobile/licenses.dart';
 import 'package:fldigi_mobile/logbook.dart';
+import 'package:fldigi_mobile/storm.dart';
 import 'package:fldigi_mobile/weather.dart';
 import 'package:fldigi_mobile/weather_sheet.dart';
 import 'package:fldigi_mobile/positioning.dart';
@@ -137,6 +138,13 @@ class FakePlatform extends Platform {
 
   void Function()? stopped;
   final reception = <String>[];
+  final stormNotices = <Map<String, Object>?>[];
+  bool? watching;
+  @override
+  Future<void> watchStorms({required bool on}) async => watching = on;
+  @override
+  Future<void> notifyStorm(Map<String, Object>? notice) async =>
+      stormNotices.add(notice);
   @override
   Future<bool> startReception(String text) async {
     reception.add('start $text');
@@ -191,21 +199,43 @@ class FakePositioning extends Positioning {
   Stream<Map<Object?, Object?>> events() => sink.stream;
 }
 
+class FakeStorms extends StormService {
+  StormData data = const StormData();
+  int fetches = 0;
+  WeatherException? error;
+  @override
+  Future<StormData> fetch(
+    GeoPoint point,
+    String apiKey, {
+    WeatherReport? here,
+  }) async {
+    fetches++;
+    if (error case final e?) throw e;
+    return data;
+  }
+}
+
 class FakeWeather extends WeatherService {
   int fetches = 0;
+  int icons = 0;
+  @override
+  Future<Uint8List?> icon(String code) async {
+    icons++;
+    return null;
+  }
+
   WeatherException? error;
   @override
   Future<WeatherReport> fetch(GeoPoint point, String apiKey) async {
     fetches++;
     if (error case final e?) throw e;
-    return const WeatherReport(
-      text: 'clear sky, 12C',
-      description: 'clear sky',
-      icon: '01n',
-      temperature: 12.4,
-      windSpeed: 4,
-      windDirection: 320,
-    );
+    return WeatherReport.fromJson(const {
+      'weather': [
+        {'id': 800, 'description': 'clear sky', 'icon': '01n'},
+      ],
+      'main': {'temp': 12.4},
+      'wind': {'speed': 4, 'deg': 320},
+    });
   }
 }
 
@@ -213,6 +243,7 @@ void main() {
   late FakeEngine engine;
   late Controller controller;
   late FakePlatform platform;
+  late FakeStorms storms;
   late File logFile;
   late FakePositioning positioning;
   late FakeWeather weather;
@@ -240,6 +271,7 @@ void main() {
       Logbook(logFile),
       positioning: positioning = FakePositioning(),
       weather: weather = FakeWeather(),
+      stormService: storms = FakeStorms(),
     );
     await tester.pumpWidget(SignalQuestApp(controller: controller));
     await tester.pump(const Duration(milliseconds: 100));
@@ -766,6 +798,73 @@ void main() {
     expect(weatherIcon(''), Icons.cloud);
   });
 
+  testWidgets('warns of a thunderstorm that comes closer', (tester) async {
+    await launch(
+      tester,
+      prefs: {
+        'setup_skipped': true,
+        'myloc': 'KN03wh',
+        'weather_key': '0a' * 16,
+      },
+    );
+    expect(find.byIcon(Icons.thunderstorm), findsNothing);
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    final button = find.byKey(const Key('storm_watch'));
+    await tester.scrollUntilVisible(
+      button,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(button);
+    await settle(tester);
+    await tester.tap(button);
+    await settle(tester);
+    expect(platform.watching, isTrue);
+    expect(platform.stormNotices, isEmpty);
+    expect(find.textContaining('No thunderstorm within 75 km'), findsOne);
+
+    storms.data = const StormData(cells: [StormCell(75, 225)]);
+    await controller.checkStorms(force: true);
+    storms.data = const StormData(cells: [StormCell(50, 225)]);
+    await controller.checkStorms(force: true);
+    expect(platform.stormNotices, hasLength(2));
+    expect(platform.stormNotices.first!['urgent'], isFalse);
+    expect(platform.stormNotices.last!['urgent'], isTrue);
+    expect(
+      platform.stormNotices.last!['text'],
+      startsWith('Thunderstorm about 50 km SW, coming closer'),
+    );
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.textContaining('about 50 km SW'), findsOne);
+
+    // Within ten minutes nothing is asked again.
+    final fetches = storms.fetches;
+    await controller.checkStorms();
+    await controller.setStormWatch(on: false);
+    await controller.setStormWatch(on: true);
+    await settle(tester);
+    expect(storms.fetches, fetches);
+
+    // A failure keeps the last report.
+    storms.error = const WeatherException('No connection');
+    await controller.checkStorms(force: true);
+    await settle(tester);
+    expect(find.textContaining('about 50 km SW'), findsOne);
+
+    storms
+      ..error = null
+      ..data = const StormData();
+    await controller.checkStorms(force: true);
+    await settle(tester);
+    expect(platform.stormNotices.last, isNull);
+    expect(find.byIcon(Icons.thunderstorm), findsNothing);
+    await controller.setStormWatch(on: false);
+    expect(platform.watching, isFalse);
+    await finish(tester);
+  });
+
   testWidgets('shows the weather with the nearest city', (tester) async {
     await launch(tester);
     controller
@@ -978,7 +1077,8 @@ void main() {
     weather.error = null;
     await tap();
     await tap();
-    expect(sent(), ['tx WX Nis: clear sky, 12C', 'tx WX Nis: clear sky, 12C']);
+    const report = 'tx WX Nis: clear sky, 12C, wind 4 m/s NW';
+    expect(sent(), [report, report]);
     expect(weather.fetches, 2); // the error and one report
     await finish(tester);
   });

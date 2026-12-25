@@ -5,14 +5,16 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'controller.dart';
 import 'locator.dart';
+import 'storm.dart';
 import 'weather.dart';
 
-/// The Material icon for one of OpenWeatherMap's icon codes.
+/// Stands in for OpenWeatherMap's icon until it is downloaded.
 IconData weatherIcon(String code) {
   final night = code.endsWith('n');
   return switch (code.isEmpty ? '' : code.substring(0, code.length - 1)) {
@@ -27,13 +29,69 @@ IconData weatherIcon(String code) {
   };
 }
 
-Color _color(String code, ColorScheme scheme) => switch (code) {
-  '01d' => Colors.orange,
-  '01n' || '02n' => Colors.indigo.shade300,
-  '11d' || '11n' => Colors.deepPurple.shade300,
-  '13d' || '13n' => Colors.lightBlue,
-  _ => scheme.primary,
-};
+/// The state of the thunderstorm warning in words.
+String stormStatus(Controller c, [DateTime? now]) {
+  final report = c.storms.report;
+  if (report == null) {
+    return c.stormError.isEmpty ? 'Checking...' : c.stormError;
+  }
+  final time = report.time.toLocal();
+  final clock =
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
+  return [
+    if (report.level == StormLevel.none)
+      'No thunderstorm within 75 km'
+    else
+      report.text,
+    'Checked at $clock',
+    if (!report.hasForecast) 'without forecast and official warnings',
+    if (report.isOld(now ?? DateTime.now()))
+      c.stormError.isEmpty ? 'This is old' : c.stormError,
+  ].join('. ');
+}
+
+/// Shown on the main screen only while there is a thunderstorm to mention.
+class StormBar extends StatelessWidget {
+  const StormBar({super.key, required this.controller});
+  final Controller controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = controller.storms.report;
+    if (!controller.storms.enabled ||
+        report == null ||
+        report.level == StormLevel.none) {
+      return const SizedBox.shrink();
+    }
+    final urgent = report.level == StormLevel.warning;
+    final scheme = Theme.of(context).colorScheme;
+    final color = urgent ? scheme.onError : scheme.onTertiaryContainer;
+    return Material(
+      color: urgent ? scheme.error : scheme.tertiaryContainer,
+      child: InkWell(
+        onTap: () => showWeather(context, controller),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.thunderstorm, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  stormStatus(controller),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> showWeather(BuildContext context, Controller controller) =>
     showModalBottomSheet<void>(
@@ -117,11 +175,7 @@ class _WeatherSheetState extends State<_WeatherSheet> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(
-          weatherIcon(r.icon),
-          size: 88,
-          color: _color(r.icon, theme.colorScheme),
-        ),
+        _WeatherIcon(code: r.icon, load: widget.controller.weatherIcon),
         const SizedBox(width: 20),
         Flexible(
           child: Column(
@@ -186,13 +240,22 @@ class _WeatherSheetState extends State<_WeatherSheet> {
               _summary(report),
               const SizedBox(height: 12),
               ..._values(report),
+              if (widget.controller.storms.enabled)
+                ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (_, _) => ListTile(
+                    leading: const Icon(Icons.thunderstorm),
+                    title: Text(stormStatus(widget.controller)),
+                  ),
+                ),
               const SizedBox(height: 8),
               Text(
                 [
                   if (time != null)
                     'Measured at ${TimeOfDay.fromDateTime(time).format(context)}',
-                  'OpenWeatherMap',
-                ].join(', '),
+                  'Weather data provided by OpenWeather, openweathermap.org',
+                ].join('. '),
+                textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -201,4 +264,44 @@ class _WeatherSheetState extends State<_WeatherSheet> {
       ),
     );
   }
+}
+
+class _WeatherIcon extends StatefulWidget {
+  const _WeatherIcon({required this.code, required this.load});
+  final String code;
+  final Future<Uint8List?> Function(String code) load;
+
+  @override
+  State<_WeatherIcon> createState() => _WeatherIconState();
+}
+
+class _WeatherIconState extends State<_WeatherIcon> {
+  late final _png = widget.load(widget.code);
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    radius: 52,
+    // The icons are white and dark grey, so they need a colour between.
+    backgroundColor: Colors.lightBlue.shade200,
+    child: FutureBuilder(
+      future: _png,
+      builder: (_, snapshot) {
+        final fallback = Icon(
+          weatherIcon(widget.code),
+          size: 60,
+          color: Colors.blueGrey.shade800,
+        );
+        return switch (snapshot.data) {
+          final png? => Image.memory(
+            png,
+            width: 100,
+            height: 100,
+            semanticLabel: 'Weather',
+            errorBuilder: (_, _, _) => fallback,
+          ),
+          null => fallback,
+        };
+      },
+    ),
+  );
 }

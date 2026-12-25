@@ -89,6 +89,14 @@ class Platform {
 
   Future<void> stopReception() => _channel.invokeMethod('stopReception');
 
+  /// Turns the checks for thunderstorms while the app is closed on or off.
+  Future<void> watchStorms({required bool on}) =>
+      _channel.invokeMethod('watchStorms', on);
+
+  /// Shows the notice made by stormNotice(), or removes it if null.
+  Future<void> notifyStorm(Map<String, Object>? notice) =>
+      _channel.invokeMethod('notifyStorm', notice);
+
   Future<void> notifyPicture(String text, Uint8List png) =>
       _channel.invokeMethod('notifyPicture', {'text': text, 'png': png});
 

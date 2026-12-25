@@ -14,6 +14,9 @@ import 'licenses.dart';
 import 'logbook.dart';
 import 'platform.dart';
 import 'station_form.dart';
+// Android starts stormCheck() in it; without the import it would be left out.
+// ignore: unused_import
+import 'storm_job.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

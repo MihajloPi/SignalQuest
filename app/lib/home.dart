@@ -19,6 +19,7 @@ import 'picture_view.dart';
 import 'radiogram_page.dart';
 import 'settings.dart';
 import 'waterfall.dart';
+import 'weather_sheet.dart';
 import 'weather.dart';
 
 class HomePage extends StatefulWidget {
@@ -219,6 +220,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             _Meters(controller: c),
             if (_warning case final w?) _warningBar(w),
+            StormBar(controller: c),
             if (_fileStatus case (final text, final progress)?)
               _fileBar(text, progress),
             Expanded(child: _content()),

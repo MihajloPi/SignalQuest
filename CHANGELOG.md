@@ -21,3 +21,7 @@ First version of SignalQuest, based on the modems of fldigi 4.2.13.
 - Weather sheet with icons, details and the nearest city
 - "No audio input" is shown only when the input stays away for two seconds
 - Every source file names its licence
+- Thunderstorm warning from the weather around the station, the forecast and
+  official warnings, also while the app is closed
+- Weather icons of OpenWeatherMap; reports are kept for ten minutes, also after a
+  restart
