@@ -33,9 +33,9 @@ also give them the source code of that version under the same licence.
 | Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
 | [GeoNames](https://www.geonames.org) cities | `app/assets/cities.tsv` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |
 | Waterfall color maps of [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus), Alexandre Rouma; made by Youssef Touil, Paul PD0SWL, Ryzerth, csete, B.I.D.S., Yaroslav Andrianov and Google AI, as each file says | `app/assets/waterfall/`, unchanged data files; no code of SDR++ is used | GPL-3.0 | [notice](../app/assets/licenses/data.txt), [GPL-3.0](../app/assets/licenses/GPL-3.0.txt) |
-| [Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg), EUMETSAT | Screenshots in `docs/images/`, not in the app | Free use with attribution | Named in the README |
-| [Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png), NASA, and [aurora](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg), United States Air Force | Screenshots in `docs/images/`, not in the app | Public domain | Named in the README |
-| Texts of Wikipedia | The same screenshots | CC BY-SA 4.0 | Named in the README |
+| [Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg), EUMETSAT | Screenshots in `docs/images/`, not in the app | Free use with attribution | Named in [screenshots.md](screenshots.md#credits) |
+| [Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png), NASA, and [aurora](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg), United States Air Force | Screenshots in `docs/images/`, not in the app | Public domain | Named in [screenshots.md](screenshots.md#credits) |
+| Texts of Wikipedia | The same screenshots | CC BY-SA 4.0 | Named in [screenshots.md](screenshots.md#credits) |
 | [Natural Earth](https://www.naturalearthdata.com) map | `app/assets/world.txt` | public domain | [notice](../app/assets/licenses/data.txt) |
 
 tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
