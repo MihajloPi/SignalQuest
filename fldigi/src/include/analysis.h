@@ -34,65 +34,62 @@
 #include "fftfilt.h"
 #include "modem.h"
 
-
-#define ANAL_SAMPLERATE	8000
-#define FILT_LEN 	4		//seconds
-#define PIPE_LEN	120
-#define DSP_CNT		1		//seconds
-#define ANAL_BW		4
+#define ANAL_SAMPLERATE 8000
+#define FILT_LEN 4  // seconds
+#define PIPE_LEN 120
+#define DSP_CNT 1  // seconds
+#define ANAL_BW 4
 
 class anal : public modem {
-private:
+ private:
+  double phaseacc;
 
-	double	phaseacc;
+  fftfilt *bpfilt;
+  Cmovavg *ffilt;
+  Cmovavg *afilt;
 
-	fftfilt *bpfilt;
-	Cmovavg *ffilt;
-	Cmovavg *afilt;
+  double pipe[PIPE_LEN];
 
-	double pipe[PIPE_LEN];
+  double prevsymbol;
+  cmplx prevsmpl;
 
-	double prevsymbol;
-	cmplx prevsmpl;
+  double fout;
+  double amp;
+  long int wf_freq;
+  double dspcnt;
+  long int passno;
+  int rxcorr;
 
-	double	fout;
-	double	amp;
-	long int wf_freq;
-	double   dspcnt;
-	long int passno;
-	int		rxcorr;
+  struct timespec start_time;
+  struct tm File_Start_Date;
 
-	struct timespec start_time;
-	struct tm File_Start_Date;
+  double elapsed;
 
-	double elapsed;
+  void clear_syncscope();
+  inline cmplx mixer(cmplx in);
+  int rx(bool bit);
 
-	void clear_syncscope();
-	inline cmplx mixer(cmplx in);
-	int rx(bool bit);
+  double nco(double freq);
+  void writeFile();
+  void createfilename();
 
-	double nco(double freq);
-	void writeFile();
-	void createfilename();
+  char FileDate[20];
+  char FileData[20];
 
-	char FileDate [20];
-	char FileData [20];
+ public:
+  anal();
+  ~anal();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart();
+  void start_csv();
+  void stop_csv();
 
-public:
-	anal();
-	~anal();
-	void init();
-	void rx_init();
-	void tx_init();
-	void restart();
-	void start_csv();
-	void stop_csv();
-
-	int rx_process(const double *buf, int len);
-	int tx_process();
-	std::string	analysisFilename;
-	std::string 	OpenAnalalysisFile;
-
+  int rx_process(const double *buf, int len);
+  int tx_process();
+  std::string analysisFilename;
+  std::string OpenAnalalysisFile;
 };
 
 #endif

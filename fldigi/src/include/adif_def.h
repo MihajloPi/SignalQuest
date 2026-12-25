@@ -24,13 +24,13 @@
 #include <string>
 #include <cstring>
 
-#include <FL/Fl_Check_Button.H>
+#include <FL/Fl_Check_Button.h>
 
 #include "field_def.h"
 
 struct FIELD {
-  int  type;
-  int  fsize;
+  int type;
+  int fsize;
   const char *name;
   Fl_Check_Button **btn;
 };

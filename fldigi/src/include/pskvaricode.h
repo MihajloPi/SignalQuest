@@ -4,8 +4,8 @@
 // Copyright (C) 2006
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code 
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //
 // Fldigi is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -21,11 +21,10 @@
 // along with fldigi.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-
 #ifndef _VARICODE_H
 #define _VARICODE_H
 
-extern const char	*psk_varicode_encode(unsigned char c);
-extern int		psk_varicode_decode(unsigned int symbol);
+extern const char *psk_varicode_encode(unsigned char c);
+extern int psk_varicode_decode(unsigned int symbol);
 
 #endif

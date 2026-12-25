@@ -4,8 +4,8 @@
 // Copyright (C) 2006
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //  gmfsk Copyright (C) 2001, 2002, 2003
 //  Tomi Manninen (oh2bns@sral.fi)
 //
@@ -26,7 +26,7 @@
 #ifndef VIEW_RTTY_H
 #define VIEW_RTTY_H
 
-//#include "rtty.h"
+// #include "rtty.h"
 #include "complex.h"
 #include "modem.h"
 #include "globals.h"
@@ -34,161 +34,159 @@
 #include "fftfilt.h"
 #include "digiscope.h"
 
-#define	VIEW_RTTY_SampleRate	8000
+#define VIEW_RTTY_SampleRate 8000
 
 #define VIEW_MAXPIPE 1024
-#define	VIEW_RTTY_MAXBITS	(2 * VIEW_RTTY_SampleRate / 23 + 1)
+#define VIEW_RTTY_MAXBITS (2 * VIEW_RTTY_SampleRate / 23 + 1)
 
 #define MAX_CHANNELS 30
 
 class view_rtty : public modem {
-public:
-enum CHANNEL_STATE {IDLE, SRCHG, RCVNG, WAITING};
-enum RTTY_RX_STATE {
-	RTTY_RX_STATE_IDLE = 0,
-	RTTY_RX_STATE_START,
-	RTTY_RX_STATE_DATA,
-	RTTY_RX_STATE_PARITY,
-	RTTY_RX_STATE_STOP,
-	RTTY_RX_STATE_STOP2
-};
-enum RTTY_PARITY {
-	RTTY_PARITY_NONE = 0,
-	RTTY_PARITY_EVEN,
-	RTTY_PARITY_ODD,
-	RTTY_PARITY_ZERO,
-	RTTY_PARITY_ONE
-};
+ public:
+  enum CHANNEL_STATE { IDLE, SRCHG, RCVNG, WAITING };
+  enum RTTY_RX_STATE {
+    RTTY_RX_STATE_IDLE = 0,
+    RTTY_RX_STATE_START,
+    RTTY_RX_STATE_DATA,
+    RTTY_RX_STATE_PARITY,
+    RTTY_RX_STATE_STOP,
+    RTTY_RX_STATE_STOP2
+  };
+  enum RTTY_PARITY {
+    RTTY_PARITY_NONE = 0,
+    RTTY_PARITY_EVEN,
+    RTTY_PARITY_ODD,
+    RTTY_PARITY_ZERO,
+    RTTY_PARITY_ONE
+  };
 
-	static const double	SHIFT[];
-	static const double	BAUD[];
-	static const int		BITS[];
-	static const int		FILTLEN[];
-	static const int		numshifts;
-	static const int		numbauds;
-	int		filter_length;
+  static const double SHIFT[];
+  static const double BAUD[];
+  static const int BITS[];
+  static const int FILTLEN[];
+  static const int numshifts;
+  static const int numbauds;
+  int filter_length;
 
-private:
+ private:
+  struct RTTY_CHANNEL {
+    int state;
 
-struct RTTY_CHANNEL {
+    double phaseacc;
 
-	int				state;
+    fftfilt *mark_filt;
+    fftfilt *space_filt;
 
-	double			phaseacc;
+    Cmovavg *bits;
+    bool nubit;
+    bool bit;
 
-	fftfilt *mark_filt;
-	fftfilt *space_filt;
+    bool bit_buf[VIEW_RTTY_MAXBITS];
 
-	Cmovavg		*bits;
-	bool		nubit;
-	bool		bit;
+    double mark_phase;
+    double space_phase;
 
-	bool		bit_buf[VIEW_RTTY_MAXBITS];
+    double metric;
 
-	double mark_phase;
-	double space_phase;
+    int rxmode;
+    RTTY_RX_STATE rxstate;
 
-	double		metric;
+    double frequency;
+    double freqerr;
+    double phase;
+    double posfreq;
+    double negfreq;
+    double freqerrhi;
+    double freqerrlo;
+    double poserr;
+    double negerr;
+    int poscnt;
+    int negcnt;
+    int timeout;
 
-	int			rxmode;
-	RTTY_RX_STATE	rxstate;
+    double mark_mag;
+    double space_mag;
+    double mark_env;
+    double space_env;
+    double noise_floor;
+    double mark_noise;
+    double space_noise;
 
-	double		frequency;
-	double		freqerr;
-	double		phase;
-	double		posfreq;
-	double		negfreq;
-	double		freqerrhi;
-	double		freqerrlo;
-	double		poserr;
-	double		negerr;
-	int			poscnt;
-	int			negcnt;
-	int			timeout;
+    double sigpwr;
+    double noisepwr;
+    double avgsig;
 
-	double		mark_mag;
-	double		space_mag;
-	double		mark_env;
-	double		space_env;
-	double		noise_floor;
-	double		mark_noise;
-	double		space_noise;
+    double prevsymbol;
+    cmplx prevsmpl;
+    int counter;
+    int bitcntr;
+    int rxdata;
+    int inp_ptr;
 
-	double		sigpwr;
-	double		noisepwr;
-	double		avgsig;
+    cmplx mark_history[VIEW_MAXPIPE];
+    cmplx space_history[VIEW_MAXPIPE];
 
-	double		prevsymbol;
-	cmplx		prevsmpl;
-	int			counter;
-	int			bitcntr;
-	int			rxdata;
-	int			inp_ptr;
+    int sigsearch;
+  };
 
-	cmplx		mark_history[VIEW_MAXPIPE];
-	cmplx		space_history[VIEW_MAXPIPE];
+  double shift;
+  int symbollen;
+  int nbits;
+  int stoplen;
+  int msb;
+  bool useFSK;
 
-	int			sigsearch;
-};
+  RTTY_CHANNEL channel[MAX_CHANNELS];
 
-	double shift;
-	int symbollen;
-	int nbits;
-	int stoplen;
-	int msb;
-	bool useFSK;
+  double rtty_squelch;
+  double rtty_shift;
+  double rtty_BW;
+  double rtty_baud;
+  int rtty_bits;
+  RTTY_PARITY rtty_parity;
+  int rtty_stop;
+  bool rtty_msbfirst;
 
-	RTTY_CHANNEL	channel[MAX_CHANNELS];
+  int bflen;
+  double bp_filt_lo;
+  double bp_filt_hi;
 
-	double		rtty_squelch;
-	double		rtty_shift;
-	double      rtty_BW;
-	double		rtty_baud;
-	int 		rtty_bits;
-	RTTY_PARITY	rtty_parity;
-	int			rtty_stop;
-	bool		rtty_msbfirst;
+  int txmode;
+  int preamble;
 
-	int bflen;
-	double bp_filt_lo;
-	double bp_filt_hi;
+  void clear_syncscope();
+  void update_syncscope();
+  cmplx mixer(double &phase, double f, cmplx in);
 
-	int txmode;
-	int preamble;
+  unsigned char bitreverse(unsigned char in, int n);
+  int decode_char(int ch);
+  int rttyparity(unsigned int);
+  bool rx(int ch, bool bit);
 
-	void clear_syncscope();
-	void update_syncscope();
-	cmplx mixer(double &phase, double f, cmplx in);
+  int rttyxprocess();
+  char baudot_dec(int ch, unsigned char data);
+  void Metric(int ch);
 
-	unsigned char bitreverse(unsigned char in, int n);
-	int decode_char(int ch);
-	int rttyparity(unsigned int);
-	bool rx(int ch, bool bit);
+ public:
+  view_rtty(trx_mode mode);
+  ~view_rtty();
+  void init();
+  void rx_init();
+  void tx_init() {}
+  void restart();
+  void reset_filters(int ch);
+  int rx_process(const double *buf, int len);
+  int tx_process();
 
-	int rttyxprocess();
-	char baudot_dec(int ch, unsigned char data);
-	void Metric(int ch);
-public:
-	view_rtty(trx_mode mode);
-	~view_rtty();
-	void init();
-	void rx_init();
-	void tx_init() {}
-	void restart();
-	void reset_filters(int ch);
-	int rx_process(const double *buf, int len);
-	int tx_process();
+  void find_signals();
+  void clearch(int ch);
+  void clear();
+  int get_freq(int n) { return (int)channel[n].frequency; }
 
-	void find_signals();
-	void clearch(int ch);
-	void clear();
-	int get_freq(int n) { return (int)channel[n].frequency;}
-
-	bool is_mark_space(int ch, int &);
-	bool is_mark(int ch);
-
+  bool is_mark_space(int ch, int &);
+  bool is_mark(int ch);
 };
 
-//extern view_rtty *rttyviewer;
+// extern view_rtty *rttyviewer;
 
 #endif

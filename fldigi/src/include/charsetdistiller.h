@@ -26,30 +26,30 @@
 #include <string>
 #include "tiniconv.h"
 
-class CharsetDistiller
-{
-   public:
-      CharsetDistiller(const int charset_in = TINICONV_CHARSET_UTF_8);
-      int set_input_encoding(const int charset_in);
-      void rx(const unsigned char c);
-      void rx(const unsigned char *c);
-      void flush();
-      void reset(void);
-      void clear(void);
-      int data_length(void);
-      int num_chars(void);
-      const std::string &data(void);
+class CharsetDistiller {
+ public:
+  CharsetDistiller(const int charset_in = TINICONV_CHARSET_UTF_8);
+  int set_input_encoding(const int charset_in);
+  void rx(const unsigned char c);
+  void rx(const unsigned char *c);
+  void flush();
+  void reset(void);
+  void clear(void);
+  int data_length(void);
+  int num_chars(void);
+  const std::string &data(void);
 
-   private:
-      void process_buffer(void);
-      void shift_first_out();
+ private:
+  void process_buffer(void);
+  void shift_first_out();
 
-      unsigned char buf[6];	// input buffer
-      unsigned char *bufptr;	// points to the next unused byte in the buffer
-      tiniconv_ctx_s ctx;	// libtiniconv conversion state for input encoding -> UTF-8
-      tiniconv_ctx_s ctx1252;	// libtiniconv conversion state for CP1252 -> UTF-8
-      std::string outdata;	// valid data
-      int nutf8;		// number of UTF-8 characters in the output buffer
+  unsigned char buf[6];   // input buffer
+  unsigned char *bufptr;  // points to the next unused byte in the buffer
+  tiniconv_ctx_s
+      ctx;  // libtiniconv conversion state for input encoding -> UTF-8
+  tiniconv_ctx_s ctx1252;  // libtiniconv conversion state for CP1252 -> UTF-8
+  std::string outdata;     // valid data
+  int nutf8;               // number of UTF-8 characters in the output buffer
 };
 
 #endif

@@ -32,4 +32,4 @@ extern void notify_rsid(trx_mode mode, int afreq);
 extern void notify_rsid_eot(trx_mode mode, int afreq);
 extern void notify_create_rsid_event(bool val);
 
-#endif // NOTIFY_H_
+#endif  // NOTIFY_H_

@@ -21,8 +21,8 @@ also give them the source code of that version under the same licence.
 | [Open KG-STV](https://github.com/DH5DAX/open-kgstv), Michael Beck DH5DAX and contributors, ported to C++ | `engine/kgstv/` | MIT | [text](../app/assets/licenses/open-kgstv.txt) |
 | MFSK code for Olivia and Contestia, Pawel Jalocha | `fldigi/src/include/jalocha/` | Part of fldigi; the files name only their copyright | see below |
 | tiniconv | `fldigi/src/libtiniconv/` | LGPL-2.0-only | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
-| Locator functions of Hamlib | `fldigi/src/misc/locator.cxx` | LGPL-2.0-or-later | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
-| SCAMP protocol, Daniel Marks | `fldigi/src/scamp/scamp_protocol.cxx` | zlib-style | [text](../app/assets/licenses/scamp.txt) |
+| Locator functions of Hamlib | `fldigi/src/misc/locator.cpp` | LGPL-2.0-or-later | [LGPL-2.0](../app/assets/licenses/LGPL-2.0.txt) |
+| SCAMP protocol, Daniel Marks | `fldigi/src/scamp/scamp_protocol.cpp` | zlib-style | [text](../app/assets/licenses/scamp.txt) |
 | PortAudio ring buffer, Ross Bencina and Phil Burk | `fldigi/src/include/ringbuffer.h` | MIT | [text](../app/assets/licenses/portaudio-ringbuffer.txt) |
 | [libsamplerate](https://github.com/libsndfile/libsamplerate) 0.2.2 | downloaded by CMake | BSD-2-Clause | [text](../app/assets/licenses/libsamplerate.txt) |
 | [libjpeg-turbo](https://libjpeg-turbo.org) 3.2.2 | downloaded by CMake | IJG and BSD-3-Clause | [text](../app/assets/licenses/libjpeg-turbo.txt) |
@@ -35,7 +35,7 @@ tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
 licence lets anybody use it under any later version of the ordinary GPL, so it
 fits in a GPL-3 program.
 
-Five files of fldigi name no licence (`fsq_varicode.cxx`, `ifkp_varicode.cxx`,
+Five files of fldigi name no licence (`fsq_varicode.cpp`, `ifkp_varicode.cpp`,
 `audio_alert.h`, `crc8.h` and `pj_mfsk.h`), and seven more in `jalocha/` name only
 their copyright. They are used under the licence of fldigi as a whole, which has
 distributed them that way for years.
@@ -71,11 +71,13 @@ Made in December 2026 for SignalQuest:
 
 - **fldigi 4.2.13**, commit `e7c3ab37`: only the files needed by the modems are
   included. Parts that use the desktop windows are left out with
-  `#ifdef FLDIGI_HEADLESS` in `cw.cxx`, `feld.cxx`, `fmt.cxx`, `fsq.cxx`,
-  `globals.cxx`, `ifkp.cxx`, `mfsk.cxx`, `rsid.cxx`, `thor.cxx`, `fl_digi.h`,
+  `#ifdef FLDIGI_HEADLESS` in `cw.cpp`, `feld.cpp`, `fmt.cpp`, `fsq.cpp`,
+  `globals.cpp`, `ifkp.cpp`, `mfsk.cpp`, `rsid.cpp`, `thor.cpp`, `fl_digi.h`,
   `globals.h`, `logbook.h`, `qrunner.h` and `waterfall.h`. `scamp_protocol.h`
   includes `stdint.h`. A read beyond the end of a buffer, used by Olivia and
   Contestia, is corrected in `pj_mfsk.h`.
+  All files are reformatted in Google's style, and the endings `.cxx` and `.H` are
+  changed to `.cpp` and `.h`; the compiled code is the same.
 - **MMSSTV**: only the modem and its filters are included, without the Windows
   interface, repeater, scopes and notch filters. Memory is set to zero at the
   start and released correctly. The files are reformatted.

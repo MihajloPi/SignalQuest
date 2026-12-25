@@ -31,107 +31,103 @@
 
 #include "mbuffer.h"
 
-#define	THROB_SAMPLE_RATE	8000
-#define	SYMLEN			512
+#define THROB_SAMPLE_RATE 8000
+#define SYMLEN 512
 
-#define BUFFLEN			4096
-#define SCOPE_DATA_LEN	1024
+#define BUFFLEN 4096
+#define SCOPE_DATA_LEN 1024
 
-#define	DOWN_SAMPLE	32
+#define DOWN_SAMPLE 32
 
-#define	SYMLEN_1	8192
-#define	SYMLEN_2	4096
-#define	SYMLEN_4	2048
+#define SYMLEN_1 8192
+#define SYMLEN_2 4096
+#define SYMLEN_4 2048
 
-#define	MAX_RX_SYMLEN	(SYMLEN_1 / DOWN_SAMPLE)
+#define MAX_RX_SYMLEN (SYMLEN_1 / DOWN_SAMPLE)
 
-#define	FilterFFTLen	8192
+#define FilterFFTLen 8192
 
 class throb : public modem {
-	
-static double ThrobToneFreqsNar[];
-static double ThrobToneFreqsWid[];
-static double ThrobXToneFreqsNar[];
-static double ThrobXToneFreqsWid[];
-static unsigned char ThrobCharSet[];
-static unsigned char ThrobXCharSet[];
-static int  ThrobTonePairs[][2];
-static int  ThrobXTonePairs[][2];
+  static double ThrobToneFreqsNar[];
+  static double ThrobToneFreqsWid[];
+  static double ThrobXToneFreqsNar[];
+  static double ThrobXToneFreqsWid[];
+  static unsigned char ThrobCharSet[];
+  static unsigned char ThrobXCharSet[];
+  static int ThrobTonePairs[][2];
+  static int ThrobXTonePairs[][2];
 
-protected:
-	
-	int			num_tones;
-	int			num_chars;
-	int			idlesym;
-	int			spacesym;
-	char			lastchar;
+ protected:
+  int num_tones;
+  int num_chars;
+  int idlesym;
+  int spacesym;
+  char lastchar;
 
-	double			phaseacc;
-	double			phaseincr;
+  double phaseacc;
+  double phaseincr;
 
-	fftfilt			*fftfilter;
-	C_FIR_filter	*syncfilt;
-	C_FIR_filter	*hilbert;
-	Cmovavg			*snfilter;
+  fftfilt *fftfilter;
+  C_FIR_filter *syncfilt;
+  C_FIR_filter *hilbert;
+  Cmovavg *snfilter;
 
-	int				symlen;
-	double 			freqs[55];
+  int symlen;
+  double freqs[55];
 
-// receive
-	double			*scope_data;
-	cmplx 		*rxtone[55];
-	cmplx 		symbol[MAX_RX_SYMLEN];
+  // receive
+  double *scope_data;
+  cmplx *rxtone[55];
+  cmplx symbol[MAX_RX_SYMLEN];
 
-	double			syncbuf[MAX_RX_SYMLEN];
-	mbuffer<double, MAX_RX_SYMLEN, 2> dispbuf;
+  double syncbuf[MAX_RX_SYMLEN];
+  mbuffer<double, MAX_RX_SYMLEN, 2> dispbuf;
 
-	double			rxcntr;
-	double			signal;
-	double			noise;
-	
-	double			s2n;
+  double rxcntr;
+  double signal;
+  double noise;
 
-	int rxsymlen;
-	int symptr;
-	int deccntr;
-	int shift;
-	int waitsync;
-	
-	cmplx			mixer(cmplx in);
-	void			sync(cmplx in);
-	void			rx(cmplx in);
-	void			decodechar(int tone1, int tone2);
-	int				findtones(cmplx *word, int &tone1, int &tone2);
-	cmplx			*mk_rxtone(double freq, double *pulse, int len);
-	void			show_char(int);
-	void			flip_syms();
-	void			reset_syms();
+  double s2n;
 
+  int rxsymlen;
+  int symptr;
+  int deccntr;
+  int shift;
+  int waitsync;
 
-// transmit
-	int txstate;
+  cmplx mixer(cmplx in);
+  void sync(cmplx in);
+  void rx(cmplx in);
+  void decodechar(int tone1, int tone2);
+  int findtones(cmplx *word, int &tone1, int &tone2);
+  cmplx *mk_rxtone(double freq, double *pulse, int len);
+  void show_char(int);
+  void flip_syms();
+  void reset_syms();
 
-	int				preamble;
-	double			*txpulse;
+  // transmit
+  int txstate;
 
-	double			*outbuf;
-	unsigned int	buffptr;
-	
-	double			*mk_semi_pulse(int len);
-	double			*mk_full_pulse(int len);
-	void			send(int);
+  int preamble;
+  double *txpulse;
 
-public:
-	throb(trx_mode);
-	~throb();
-	void	init();
-	void	rx_init();
-	void	tx_init();
-	void 	restart() {};
-	int		rx_process(const double *buf, int len);
-	int		tx_process();
-	void	update_syncscope();
+  double *outbuf;
+  unsigned int buffptr;
 
+  double *mk_semi_pulse(int len);
+  double *mk_full_pulse(int len);
+  void send(int);
+
+ public:
+  throb(trx_mode);
+  ~throb();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart() {};
+  int rx_process(const double *buf, int len);
+  int tx_process();
+  void update_syncscope();
 };
 
 #endif

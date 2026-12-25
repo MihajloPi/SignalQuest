@@ -50,23 +50,23 @@ target_link_libraries(photo PUBLIC ${JPEG_LIBRARY})
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../fldigi/src)
 file(GLOB TINICONV ${SRC}/libtiniconv/*.c)
 set(CORE
-  filters/filters.cxx filters/fftfilt.cxx filters/viterbi.cxx
-  psk/psk.cxx psk/pskcoeff.cxx psk/pskeval.cxx psk/pskvaricode.cxx psk/viewpsk.cxx
-  rtty/rtty.cxx rtty/view_rtty.cxx rtty/fsk.cxx
-  cw/cw.cxx cw/morse.cxx cw/view_cw.cxx
-  mfsk/mfsk.cxx mfsk/interleave.cxx mfsk/mfskvaricode.cxx
-  olivia/olivia.cxx contestia/contestia.cxx
-  dominoex/dominoex.cxx dominoex/dominovar.cxx
-  thor/thor.cxx thor/thorvaricode.cxx throb/throb.cxx
-  mt63/mt63.cxx mt63/mt63base.cxx mt63/dsp.cxx
-  scamp/scamp.cxx scamp/scamp_protocol.cxx scamp/view_scamp.cxx
-  feld/feld.cxx feld/feldfonts.cxx
-  fsq/fsq.cxx ifkp/ifkp.cxx navtex/navtex.cxx wefax/wefax.cxx
-  wwv/wwv.cxx wwv/analysis.cxx fmt/fmt.cxx ssb/ssb.cxx trx/nullmodem.cxx
-  logbook/qso_db.cxx misc/coordinate.cxx misc/locator.cxx
-  rsid/rsid.cxx trx/modem.cxx globals/globals.cxx
-  misc/misc.cxx misc/ascii.cxx misc/strutil.cxx misc/re.cxx misc/threads.cxx
-  misc/timeops.cxx misc/util.cxx misc/charsetdistiller.cxx misc/outputencoder.cxx)
+  filters/filters.cpp filters/fftfilt.cpp filters/viterbi.cpp
+  psk/psk.cpp psk/pskcoeff.cpp psk/pskeval.cpp psk/pskvaricode.cpp psk/viewpsk.cpp
+  rtty/rtty.cpp rtty/view_rtty.cpp rtty/fsk.cpp
+  cw/cw.cpp cw/morse.cpp cw/view_cw.cpp
+  mfsk/mfsk.cpp mfsk/interleave.cpp mfsk/mfskvaricode.cpp
+  olivia/olivia.cpp contestia/contestia.cpp
+  dominoex/dominoex.cpp dominoex/dominovar.cpp
+  thor/thor.cpp thor/thorvaricode.cpp throb/throb.cpp
+  mt63/mt63.cpp mt63/mt63base.cpp mt63/dsp.cpp
+  scamp/scamp.cpp scamp/scamp_protocol.cpp scamp/view_scamp.cpp
+  feld/feld.cpp feld/feldfonts.cpp
+  fsq/fsq.cpp ifkp/ifkp.cpp navtex/navtex.cpp wefax/wefax.cpp
+  wwv/wwv.cpp wwv/analysis.cpp fmt/fmt.cpp ssb/ssb.cpp trx/nullmodem.cpp
+  logbook/qso_db.cpp misc/coordinate.cpp misc/locator.cpp
+  rsid/rsid.cpp trx/modem.cpp globals/globals.cpp
+  misc/misc.cpp misc/ascii.cpp misc/strutil.cpp misc/re.cpp misc/threads.cpp
+  misc/timeops.cpp misc/util.cpp misc/charsetdistiller.cpp misc/outputencoder.cpp)
 list(TRANSFORM CORE PREPEND ${SRC}/)
 
 add_library(fldigi_core STATIC ${CORE} ${TINICONV}
@@ -118,7 +118,7 @@ add_test(NAME cw_speed COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cw_speed.sh $<T
 add_test(NAME modes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_all.sh $<TARGET_FILE:loopback>)
 
 if(ANDROID)
-  add_library(fldigi_mobile SHARED mobile_api.cpp android_audio.cpp)
-  target_link_libraries(fldigi_mobile fldigi_core photo aaudio)
-  target_link_options(fldigi_mobile PRIVATE -Wl,-z,max-page-size=16384)
+  add_library(signalquest SHARED mobile_api.cpp android_audio.cpp)
+  target_link_libraries(signalquest fldigi_core photo aaudio)
+  target_link_options(signalquest PRIVATE -Wl,-z,max-page-size=16384)
 endif()

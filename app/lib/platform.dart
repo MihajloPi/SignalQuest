@@ -59,7 +59,9 @@ class PickedFile {
 
 /// Android facilities implemented in MainActivity.kt.
 class Platform {
-  static const _channel = MethodChannel('org.fldigi/platform');
+  static const _channel = MethodChannel(
+    'io.github.mihajlopi.signalquest/platform',
+  );
 
   /// Asks for the microphone permission if needed; true when granted.
   Future<bool> requestMicrophone() async =>

@@ -13,7 +13,7 @@ import 'storm.dart';
 @pragma('vm:entry-point')
 Future<void> stormCheck() async {
   WidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('org.fldigi/storm');
+  const channel = MethodChannel('io.github.mihajlopi.signalquest/storm');
   try {
     await StormWatch(
       await SharedPreferences.getInstance(),

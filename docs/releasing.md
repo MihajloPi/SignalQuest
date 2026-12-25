@@ -43,9 +43,15 @@ the other three as above.
 
 ## Application ID
 
-The ID is still `org.fldigi.fldigi_mobile`. Android treats an app with another ID
-as a different app, so a change loses the data of installed versions. Decide on
-the final ID before the first public release.
+The ID is `io.github.mihajlopi.signalquest`. Android treats an app with another ID
+as a different app, so it must never change after the first public release.
+
+## Store texts
+
+`fastlane/metadata/android/en-US/` holds the title, the descriptions and the
+changes of each version in the layout that F-Droid and the Google Play tools read.
+For Google Play, declare the microphone foreground service (receiving while the
+screen is off) and give a public address of `docs/privacy.md`.
 
 ## Before a release
 

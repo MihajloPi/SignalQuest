@@ -5,8 +5,8 @@
 // Copyright (C) 2006
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code 
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //  gmfsk Copyright (C) 2001, 2002, 2003
 //  Tomi Manninen (oh2bns@sral.fi)
 //  Copyright (C) 2004
@@ -26,11 +26,13 @@
 // along with fldigi.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-
 #ifndef _FONTDEF_H
 #define _FONTDEF_H
 
-struct fntchr { char c; int byte[14]; };
+struct fntchr {
+  char c;
+  int byte[14];
+};
 
 extern fntchr feld7x7_14[];
 extern fntchr feld7x7n_14[];
@@ -49,6 +51,5 @@ extern fntchr feldvert_14[];
 extern fntchr feldwide_14[];
 
 extern char szFeldFonts[];
-
 
 #endif

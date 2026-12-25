@@ -1,8 +1,8 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Headless transmit/receive engine: the counterpart of trx/trx.cxx plus the
-// parts of dialogs/fl_digi.cxx that connect modems to the user interface.
+// Headless transmit/receive engine: the counterpart of fldigi's trx.cxx plus
+// the parts of its fl_digi.cxx that connect modems to the user interface.
 #include "headless/engine.h"
 
 #include <config.h>

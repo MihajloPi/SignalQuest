@@ -5,8 +5,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:fldigi_mobile/file_preview.dart';
-import 'package:fldigi_mobile/file_transfer.dart';
+import 'package:signalquest/file_preview.dart';
+import 'package:signalquest/file_transfer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -18,10 +18,10 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-#ifndef	_COEFF_H
-#define	_COEFF_H
+#ifndef _COEFF_H
+#define _COEFF_H
 
-#define	FIRLEN	64
+#define FIRLEN 64
 
 extern double gmfir1c[];
 extern double gmfir2c[];

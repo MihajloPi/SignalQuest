@@ -25,19 +25,18 @@
 
 #include "modem.h"
 
-#define	ssb_SampleRate	8000
+#define ssb_SampleRate 8000
 
-class ssb : public modem
-{
-public:
-	ssb();
-	~ssb();
-	void init();
-	void rx_init();
-	void tx_init();
-	void restart();
-	int rx_process(const double *buf, int len);
-	int tx_process();
+class ssb : public modem {
+ public:
+  ssb();
+  ~ssb();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart();
+  int rx_process(const double *buf, int len);
+  int tx_process();
 };
 
 #endif

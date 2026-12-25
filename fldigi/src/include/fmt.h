@@ -35,10 +35,10 @@
 
 #include "threads.h"
 
-#define DSP_CNT			1		//seconds
+#define DSP_CNT 1  // seconds
 
-#define MAX_MINUTES		2880
-#define MAX_DATA_PTS	(60 * MAX_MINUTES)
+#define MAX_MINUTES 2880
+#define MAX_DATA_PTS (60 * MAX_MINUTES)
 
 extern pthread_mutex_t scope_mutex;
 
@@ -51,85 +51,81 @@ extern bool record_unk;
 extern bool record_ref;
 
 class fmt : public modem {
+  friend void fmt_write_file();
 
-friend void fmt_write_file();
+ private:
+  int sr;  // 1..6; 8000 ... 48000 sps
 
-private:
+  double unk_freq;
+  Cmovavg *unk_ffilt;
+  Cmovavg *unk_afilt;
+  double unk_base_freq;
+  double unk_amp;
 
-	int      sr; // 1..6; 8000 ... 48000 sps
+  double ref_freq;
+  Cmovavg *ref_ffilt;
+  Cmovavg *ref_afilt;
 
-	double   unk_freq;
-	Cmovavg  *unk_ffilt;
-	Cmovavg  *unk_afilt;
-	double   unk_base_freq;
-	double   unk_amp;
+  double ref_base_freq;
+  double ref_amp;
 
-	double   ref_freq;
-	Cmovavg  *ref_ffilt;
-	Cmovavg  *ref_afilt;
+  double movavg_len;
 
-	double   ref_base_freq;
-	double   ref_amp;
+  double dspcnt;
 
-	double   movavg_len;
+  void writeFile();
 
-	double   dspcnt;
+  // T&R discriminator
+  double *fftbuff;
+  double *unkbuff;
+  double *refbuff;
 
-	void writeFile();
+  double bpf_width;
 
-// T&R discriminator
-	double			*fftbuff;
-	double			*unkbuff;
-	double			*refbuff;
+  double *BLACKMAN;
+  double Ts;
+  int ref_count;
+  int unk_count;
 
-	double			bpf_width;
+  double dft_ref_base;
+  double dft_ref_amp;
+  double dft_unk_base;
+  double dft_unk_amp;
 
-	double			*BLACKMAN;
-	double			Ts;
-	int				ref_count;
-	int				unk_count;
+  double am;
+  double bm;
+  double dm;
+  double delta;
+  double dmK;
+  double srK;
+  double twoPI;
 
-	double			dft_ref_base;
-	double			dft_ref_amp;
-	double			dft_unk_base;
-	double			dft_unk_amp;
+  double blackman(double omega);
+  double absdft(double *buff, double freq, double incr);
+  int rx_process_dft();
 
-	double			am;
-	double			bm;
-	double			dm;
-	double			delta;
-	double			dmK;
-	double			srK;
-	double			twoPI;
+  C_FIR_filter *unk_bpfilter;
+  C_FIR_filter *ref_bpfilter;
+  void reset_bpf();
 
-	double			blackman (double omega);
-	double			absdft (double *buff, double freq, double incr);
-	int				rx_process_dft ();
+  double evaluate_dft(double &freq);
 
+ public:
+  fmt();
+  ~fmt();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart();
 
-	C_FIR_filter	*unk_bpfilter;
-	C_FIR_filter	*ref_bpfilter;
-	void			reset_bpf();
+  void clear_ref_pipe();
+  void clear_unk_pipe();
 
-	double			evaluate_dft(double &freq);
+  int rx_process(const double *buf, int len);
+  int tx_process();
 
-public:
-	fmt();
-	~fmt();
-	void init();
-	void rx_init();
-	void tx_init();
-	void restart();
-
-	void clear_ref_pipe();
-	void clear_unk_pipe();
-
-	int rx_process(const double *buf, int len);
-	int tx_process();
-
-	void reset_unknown();
-	void reset_reference();
-
+  void reset_unknown();
+  void reset_reference();
 };
 
 #endif

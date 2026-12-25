@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "org.fldigi.fldigi_mobile"
+    namespace = "io.github.mihajlopi.signalquest"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.fldigi.fldigi_mobile"
+        applicationId = "io.github.mihajlopi.signalquest"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 28 // AAudio input presets
@@ -28,7 +28,7 @@ android {
         versionName = flutter.versionName
         externalNativeBuild {
             cmake {
-                targets += "fldigi_mobile"
+                targets += "signalquest"
                 arguments += "-DANDROID_STL=c++_static"
             }
         }

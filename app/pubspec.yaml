@@ -1,4 +1,4 @@
-name: fldigi_mobile
+name: signalquest
 description: "SignalQuest: digital modes for amateur radio on Android, based on fldigi."
 publish_to: 'none'
 version: 0.1.0+1

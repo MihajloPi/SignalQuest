@@ -1,7 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Picture support for the headless IFKP modem, included by ifkp.cxx.
+// Picture support for the headless IFKP modem, included by ifkp.cpp.
 // Received pictures are forwarded to the engine; sending is not supported.
 #include "headless/engine.h"
 

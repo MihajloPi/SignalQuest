@@ -21,9 +21,8 @@
 #ifndef FL_LOGBOOK_H
 #define FL_LOGBOOK_H
 
-
 #ifdef FLDIGI_HEADLESS
-#  include "headless/logbook.h"
+#include "headless/logbook.h"
 #else
 #include <cstring>
 
@@ -39,6 +38,5 @@ extern pthread_mutex_t logbook_mutex;
 extern void start_logbook();
 extern void close_logbook();
 
-
-#endif // FLDIGI_HEADLESS
+#endif  // FLDIGI_HEADLESS
 #endif

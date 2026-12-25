@@ -34,17 +34,18 @@
 typedef uint16_t gpio_num_t;
 
 // Return values
-#define GPIO_COMMON_UNKNOWN           UINT16_MAX
-#define GPIO_COMMON_OK                0
-#define GPIO_COMMON_ERR               -1
+#define GPIO_COMMON_UNKNOWN UINT16_MAX
+#define GPIO_COMMON_OK 0
+#define GPIO_COMMON_ERR -1
 
 // Public functions
 
 void gpio_common_init(void);
-gpio_num_t gpio_common_open_line(const char *chip_name, unsigned int line, bool active_low);
+gpio_num_t gpio_common_open_line(const char *chip_name, unsigned int line,
+                                 bool active_low);
 int gpio_common_close(gpio_num_t line_num);
 int gpio_common_set(gpio_num_t gpio_num, bool val);
 
-#endif // USE_LIBGPIOD
+#endif  // USE_LIBGPIOD
 
 #endif

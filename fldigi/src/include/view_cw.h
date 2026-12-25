@@ -36,119 +36,116 @@
 
 #include "morse.h"
 
-#define VCW_MAXCH		30
+#define VCW_MAXCH 30
 
 class view_cw;
 
 struct CW_CHANNEL {
+  static cMorse *morse;
 
-	static cMorse	*morse;
+  fftfilt *VCW_filter;  // linear phase finite impulse response bpf
+  Cmovavg bitfilter;
+  Cmovavg trackingfilter;
 
-	fftfilt			*VCW_filter; // linear phase finite impulse response bpf
-	Cmovavg			bitfilter;
-	Cmovavg			trackingfilter;
+  int ch;
 
-	int				ch;
+  double phase;
+  double phase_increment;
+  double ch_freq;
+  double agc_peak;
+  double sig_avg;
+  double value;
 
-	double			phase;
-	double			phase_increment;
-	double			ch_freq;
-	double			agc_peak;
-	double			sig_avg;
-	double			value;
+  double phi1;
+  double phi2;
 
-	double			phi1;
-	double			phi2;
+  int smpl_ctr;
+  int dec_ctr;
 
-	int				smpl_ctr;
-	int				dec_ctr;
+  cmplx zout;
+  int timeout;
 
-	cmplx			zout;
-	int				timeout;
+  std::string decode_str;
 
-	std::string		decode_str;
+  std::string rx_rep_buf;
 
-	std::string rx_rep_buf;
+  int cw_receive_state;
+  int two_dots;
 
-	int cw_receive_state;
-	int two_dots;
+  double norm_sig;
+  double CWupper;
+  double CWlower;
+  double noise_floor;
 
-	double		norm_sig;
-	double		CWupper;
-	double		CWlower;
-	double		noise_floor;
+  int cw_rr_start_timestamp;
+  int cw_rr_end_timestamp;
+  int curr_element;
+  int last_element;
+  int space_sent;
 
-	int cw_rr_start_timestamp;
-	int cw_rr_end_timestamp;
-	int curr_element;
-	int last_element;
-	int space_sent;
+  int clrcount;
 
-	int clrcount;
+  int _ch;
+  double metric;
 
-	int _ch;
-	double metric;
+  double lowerwpm;
+  double upperwpm;
 
-	double lowerwpm;
-	double upperwpm;
+  CW_CHANNEL();
+  ~CW_CHANNEL();
 
-	CW_CHANNEL();
-	~CW_CHANNEL();
+  int cw_lower_limit;
+  int cw_upper_limit;
 
-	int cw_lower_limit;
-	int cw_upper_limit;
+  void init(int ch, double freq);
+  void update_tracking(int dot, int dash);
+  inline int sample_count(unsigned int earlier, unsigned int later);
+  void sync_parameters();
+  void reset();
 
-	void	init(int ch, double freq);
-	void	update_tracking(int dot, int dash);
-	inline	int sample_count(unsigned int earlier, unsigned int later);
-	void	sync_parameters();
-	void	reset();
+  int decode_state(int cw_event);
+  void detect_tone();
+  void rx_process(const double *value, int len);
 
-	int		decode_state(int cw_event);
-	void	detect_tone();
-	void 	rx_process(const double *value, int len);
-
-	double	avg_signal() { return sig_avg; }
-	double	get_metric() { return metric; }
-	void	set_noise_floor(double nf) { noise_floor = nf; }
-	double	get_chfreq() { return ch_freq; }
-
+  double avg_signal() { return sig_avg; }
+  double get_metric() { return metric; }
+  void set_noise_floor(double nf) { noise_floor = nf; }
+  double get_chfreq() { return ch_freq; }
 };
 
 #define PEAKS_SIZE 4000
 
 struct PEAKS {
-	double 	mx[PEAKS_SIZE];
-	double 	mn[PEAKS_SIZE];
-	int 	mxpos[PEAKS_SIZE];
-	int 	mnpos[PEAKS_SIZE];
-	int 	mxcount;
-	int		mncount;
+  double mx[PEAKS_SIZE];
+  double mn[PEAKS_SIZE];
+  int mxpos[PEAKS_SIZE];
+  int mnpos[PEAKS_SIZE];
+  int mxcount;
+  int mncount;
 };
 
 class view_cw {
-private:
-	trx_mode	viewmode;
+ private:
+  trx_mode viewmode;
 
-	double		bandwidth;
+  double bandwidth;
 
-	int			nchannels;
+  int nchannels;
 
-public:
-	CW_CHANNEL	channel[VCW_MAXCH];
+ public:
+  CW_CHANNEL channel[VCW_MAXCH];
 
-	view_cw();
-	~view_cw();
-	void init();
-	void restart();
-	void rx_init(){};
-	void tx_init(SoundBase *sc){};
-	int rx_process(const double *buf, int len);
-	int get_freq(int n);
+  view_cw();
+  ~view_cw();
+  void init();
+  void restart();
+  void rx_init() {};
+  void tx_init(SoundBase *sc) {};
+  int rx_process(const double *buf, int len);
+  int get_freq(int n);
 
-	void clear();
-	void clearch(int n);
-
+  void clear();
+  void clearch(int n);
 };
 
 #endif

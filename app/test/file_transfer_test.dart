@@ -4,8 +4,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:fldigi_mobile/file_transfer.dart';
-import 'package:fldigi_mobile/reed_solomon.dart';
+import 'package:signalquest/file_transfer.dart';
+import 'package:signalquest/reed_solomon.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Uint8List _random(int size, int seed) {

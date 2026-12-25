@@ -25,49 +25,52 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-
 #ifndef _Progress_H_
-#  define _Progress_H_
+#define _Progress_H_
 
 //
 // Include necessary headers.
 //
 
-#include <FL/Fl_Widget.H>
+#include <FL/Fl_Widget.h>
 
 //
 // Progress class...
 //
 
-class Progress : public Fl_Widget
-{
-public:
-	enum PTYPE {HORIZONTAL, VERTICAL};
-private:
-	double	value_,
-			minimum_,
-			maximum_;
-	PTYPE	direction;
-	
-protected:
+class Progress : public Fl_Widget {
+ public:
+  enum PTYPE { HORIZONTAL, VERTICAL };
 
-	virtual void draw();
+ private:
+  double value_, minimum_, maximum_;
+  PTYPE direction;
 
-public:
+ protected:
+  virtual void draw();
 
-	Progress(int x, int y, int w, int h, const char *l = 0);
+ public:
+  Progress(int x, int y, int w, int h, const char *l = 0);
 
-	void	type(PTYPE direc) { direction = direc;}
-	
-	void	maximum(double v) { maximum_ = v; redraw(); }
-	double	maximum() const { return (maximum_); }
+  void type(PTYPE direc) { direction = direc; }
 
-	void	minimum(double v) { minimum_ = v; redraw(); }
-	double	minimum() const { return (minimum_); }
+  void maximum(double v) {
+    maximum_ = v;
+    redraw();
+  }
+  double maximum() const { return (maximum_); }
 
-	void	value(double v) { value_ = v; redraw(); }
-	double	value() const { return (value_); }
+  void minimum(double v) {
+    minimum_ = v;
+    redraw();
+  }
+  double minimum() const { return (minimum_); }
+
+  void value(double v) {
+    value_ = v;
+    redraw();
+  }
+  double value() const { return (value_); }
 };
 
-#endif // !_Progress_H_
-
+#endif  // !_Progress_H_

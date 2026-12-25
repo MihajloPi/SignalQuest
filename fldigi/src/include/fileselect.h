@@ -25,12 +25,15 @@
 
 namespace FSEL {
 
-	void create(void);
-	void destroy(void);
-	const char* select(const char* title, const char* filter, const char* def = 0, int *fsel = NULL);
-	const char* saveas(const char* title, const char* filter, const char* def = 0, int *fsel = NULL);
-	const char* dir_select(const char* title, const char* filter, const char* def = 0);
+void create(void);
+void destroy(void);
+const char* select(const char* title, const char* filter, const char* def = 0,
+                   int* fsel = NULL);
+const char* saveas(const char* title, const char* filter, const char* def = 0,
+                   int* fsel = NULL);
+const char* dir_select(const char* title, const char* filter,
+                       const char* def = 0);
 
-}
+}  // namespace FSEL
 
-#endif // FILESELECT_H
+#endif  // FILESELECT_H

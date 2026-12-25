@@ -23,36 +23,34 @@
 
 #include <string>
 
-#define	MorseTableSize	256
- 
-#define	CW_DOT_REPRESENTATION	'.'
-#define	CW_DASH_REPRESENTATION	'-'
+#define MorseTableSize 256
+
+#define CW_DOT_REPRESENTATION '.'
+#define CW_DASH_REPRESENTATION '-'
 
 struct CWstruct {
-	bool			enabled;	// true if character is active
-	std::string		chr;		// utf-8 string representation of character
-	std::string		prt;		// utf-8 printable representation
-	std::string		rpr;		// Dot-dash code representation
+  bool enabled;     // true if character is active
+  std::string chr;  // utf-8 string representation of character
+  std::string prt;  // utf-8 printable representation
+  std::string rpr;  // Dot-dash code representation
 };
 
 class cMorse {
-private:
-	static CWstruct	cw_table[];
-	std::string utf8;
-	std::string toprint;
-	int ptr;
-public:
-	cMorse() { 
-		init(); 
-	}
-	~cMorse() {
-	}
-	void init();
-	void enable(std::string, bool);
-	std::string		rx_lookup(std::string);
-	std::string		tx_lookup(int);
-	std::string		tx_print() { return toprint; }
-	int  tx_length(int);
+ private:
+  static CWstruct cw_table[];
+  std::string utf8;
+  std::string toprint;
+  int ptr;
+
+ public:
+  cMorse() { init(); }
+  ~cMorse() {}
+  void init();
+  void enable(std::string, bool);
+  std::string rx_lookup(std::string);
+  std::string tx_lookup(int);
+  std::string tx_print() { return toprint; }
+  int tx_length(int);
 };
 
 #endif

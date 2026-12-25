@@ -4,8 +4,8 @@
 // Copyright (C) 2006
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code 
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //  gmfsk Copyright (C) 2001, 2002, 2003
 //  Tomi Manninen (oh2bns@sral.fi)
 //
@@ -32,7 +32,7 @@ extern const char *ascii[];
 extern const char *ascii2[];
 extern const char *ascii3[];
 
-#define SOH 0x01 // SOH ascii character
-#define EOT 0x04 // EOT ascii character
+#define SOH 0x01  // SOH ascii character
+#define EOT 0x04  // EOT ascii character
 
 #endif

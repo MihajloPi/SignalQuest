@@ -25,3 +25,6 @@ First version of SignalQuest, based on the modems of fldigi 4.2.13.
   official warnings, also while the app is closed
 - Weather icons of OpenWeatherMap; reports are kept for ten minutes, also after a
   restart
+- New application ID `io.github.mihajlopi.signalquest`; Android treats it as a new
+  app
+- All C++ files end in `.cpp` and `.h` and are formatted in Google's style

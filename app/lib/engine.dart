@@ -227,7 +227,7 @@ JpegFile? _makeJpeg(PictureData picture, int maxBytes, bool progressive) =>
       return file;
     });
 
-const _library = 'libfldigi_mobile.so';
+const _library = 'libsignalquest.so';
 
 class RasterColumns {
   const RasterColumns(this.height, this.bytes);

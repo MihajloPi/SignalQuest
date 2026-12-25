@@ -23,55 +23,56 @@
 #ifndef RE_H_
 #define RE_H_
 
-//#if HAVE_REGEX_H
-//#  include <regex.h>
-//#else
-#  include "compat/regex.h"
-//#endif
+// #if HAVE_REGEX_H
+// #  include <regex.h>
+// #else
+#include "compat/regex.h"
+// #endif
 #include <string>
 #include <vector>
 
-class re_t
-{
-public:
-	re_t(const char* pattern_ = "", int cflags_ = 0);
-	re_t(const re_t& re);
-	~re_t();
-	re_t& operator=(const re_t& rhs);
-	void recompile(const char* pattern_);
-	operator bool(void) const { return !error; }
-	bool operator==(const re_t& o) const { return o.cflags == cflags && o.pattern == pattern; }
+class re_t {
+ public:
+  re_t(const char* pattern_ = "", int cflags_ = 0);
+  re_t(const re_t& re);
+  ~re_t();
+  re_t& operator=(const re_t& rhs);
+  void recompile(const char* pattern_);
+  operator bool(void) const { return !error; }
+  bool operator==(const re_t& o) const {
+    return o.cflags == cflags && o.pattern == pattern;
+  }
 
-	bool match(const char* str, int eflags_ = 0);
-	const std::string& submatch(size_t n) const;
-	void suboff(size_t n, int* start, int* end) const;
-	const std::vector<regmatch_t>& suboff(void) const { return suboffsets; }
+  bool match(const char* str, int eflags_ = 0);
+  const std::string& submatch(size_t n) const;
+  void suboff(size_t n, int* start, int* end) const;
+  const std::vector<regmatch_t>& suboff(void) const { return suboffsets; }
 
-	size_t nsub(void) const { return suboffsets.size(); }
-	const std::string& re(void) const { return pattern; }
-	int cf(void) const { return cflags; }
+  size_t nsub(void) const { return suboffsets.size(); }
+  const std::string& re(void) const { return pattern; }
+  int cf(void) const { return cflags; }
 
-	size_t hash(void) const;
-protected:
-	void compile(void);
+  size_t hash(void) const;
 
-	std::string pattern;
-	int cflags, eflags;
-	regex_t preg;
-	std::vector<regmatch_t> suboffsets;
-	std::vector<std::string> substrings;
-	bool error;
-	bool need_substr;
+ protected:
+  void compile(void);
+
+  std::string pattern;
+  int cflags, eflags;
+  regex_t preg;
+  std::vector<regmatch_t> suboffsets;
+  std::vector<std::string> substrings;
+  bool error;
+  bool need_substr;
 };
 
-class fre_t : public re_t
-{
-public:
-	fre_t(const char* pattern_, int cflags_ = 0);
-	bool match(const char* str, int eflags_ = 0);
+class fre_t : public re_t {
+ public:
+  fre_t(const char* pattern_, int cflags_ = 0);
+  bool match(const char* str, int eflags_ = 0);
 };
 
-#endif // RE_H_
+#endif  // RE_H_
 
 // Local Variables:
 // mode: c++

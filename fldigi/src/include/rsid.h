@@ -52,109 +52,113 @@
 
 #define RSID_SAMPLE_RATE 11025.0
 
-#define RSID_FFT_SAMPLES 	512
-#define RSID_FFT_SIZE		1024
-#define RSID_ARRAY_SIZE	 	(RSID_FFT_SIZE * 2)
-#define RSID_BUFFER_SIZE	(RSID_ARRAY_SIZE * 2)
+#define RSID_FFT_SAMPLES 512
+#define RSID_FFT_SIZE 1024
+#define RSID_ARRAY_SIZE (RSID_FFT_SIZE * 2)
+#define RSID_BUFFER_SIZE (RSID_ARRAY_SIZE * 2)
 
-#define RSID_NSYMBOLS    15
-#define RSID_NTIMES      (RSID_NSYMBOLS * 2)
-#define RSID_PRECISION   2.7 // detected frequency precision in Hz
+#define RSID_NSYMBOLS 15
+#define RSID_NTIMES (RSID_NSYMBOLS * 2)
+#define RSID_PRECISION 2.7  // detected frequency precision in Hz
 
 // each rsid symbol has a duration equal to 1024 samples at 11025 Hz smpl rate
-#define RSID_SYMLEN		(1024.0 / RSID_SAMPLE_RATE) // 0.09288 // duration of each rsid symbol
+#define RSID_SYMLEN \
+  (1024.0 / RSID_SAMPLE_RATE)  // 0.09288 // duration of each rsid symbol
 
 enum {
-	RSID_BANDWIDTH_500 = 0,
-	RSID_BANDWIDTH_1K,
-	RSID_BANDWIDTH_WIDE,
+  RSID_BANDWIDTH_500 = 0,
+  RSID_BANDWIDTH_1K,
+  RSID_BANDWIDTH_WIDE,
 };
 
 typedef double rs_fft_type;
 typedef std::complex<rs_fft_type> rs_cpx_type;
 
-struct RSIDs { unsigned short rs; trx_mode mode; const char* name; };
+struct RSIDs {
+  unsigned short rs;
+  trx_mode mode;
+  const char *name;
+};
 
 class cRsId {
+ protected:
+  enum { INITIAL, EXTENDED, WAIT };
 
-protected:
-enum { INITIAL, EXTENDED, WAIT };
+ private:
+  // Table of precalculated Reed Solomon symbols
+  unsigned char *pCodes1;
+  unsigned char *pCodes2;
 
-private:
-	// Table of precalculated Reed Solomon symbols
-	unsigned char   *pCodes1;
-	unsigned char   *pCodes2;
+  bool found1;
+  bool found2;
 
-	bool found1;
-	bool found2;
+  static const RSIDs rsid_ids_1[];
+  static const int rsid_ids_size1;
+  static const int Squares[];
+  static const int indices[];
 
-	static const RSIDs  rsid_ids_1[];
-	static const int rsid_ids_size1;
-	static const int Squares[];
-	static const int indices[];
+  static const RSIDs rsid_ids_2[];
+  static const int rsid_ids_size2;
 
-	static const RSIDs  rsid_ids_2[];
-	static const int rsid_ids_size2;
+  double rsid_secondary_time_out;
 
-	double rsid_secondary_time_out;
+  int hamming_resolution;
 
-	int hamming_resolution;
+  // Span of FFT bins, in which the RSID will be searched for
+  int nBinLow;
+  int nBinHigh;
 
-// Span of FFT bins, in which the RSID will be searched for
-	int		nBinLow;
-	int		nBinHigh;
+  float aInputSamples[RSID_ARRAY_SIZE * 2];
+  rs_fft_type fftwindow[RSID_ARRAY_SIZE];
+  rs_cpx_type aFFTcmplx[RSID_ARRAY_SIZE];
+  rs_fft_type aFFTAmpl[RSID_FFT_SIZE];
 
-	float			aInputSamples[RSID_ARRAY_SIZE * 2];
-	rs_fft_type		fftwindow[RSID_ARRAY_SIZE];
-	rs_cpx_type		aFFTcmplx[RSID_ARRAY_SIZE];
-	rs_fft_type		aFFTAmpl[RSID_FFT_SIZE];
+  g_fft<rs_fft_type> *rsfft;
 
-	g_fft<rs_fft_type>		*rsfft;
+  bool bPrevTimeSliceValid;
+  int iPrevDistance;
+  int iPrevBin;
+  int iPrevSymbol;
 
-	bool	bPrevTimeSliceValid;
-	int		iPrevDistance;
-	int		iPrevBin;
-	int		iPrevSymbol;
+  int fft_buckets[RSID_NTIMES][RSID_FFT_SIZE];
 
-	int		fft_buckets[RSID_NTIMES][RSID_FFT_SIZE];
+  bool bPrevTimeSliceValid2;
+  int iPrevDistance2;
+  int iPrevBin2;
+  int iPrevSymbol2;
 
-	bool	bPrevTimeSliceValid2;
-	int		iPrevDistance2;
-	int		iPrevBin2;
-	int		iPrevSymbol2;
+  // resample
+  SRC_STATE *src_state;
+  SRC_DATA src_data;
+  int inptr;
+  static long src_callback(void *cb_data, float **data);
 
-// resample
-	SRC_STATE* 	src_state;
-	SRC_DATA	src_data;
-	int			inptr;
-	static long	src_callback(void* cb_data, float** data);
+  // transmit
+  double *outbuf;
+  size_t symlen;
+  unsigned short rmode;
+  unsigned short rmode2;
 
-// transmit
-	double	*outbuf;
-	size_t  symlen;
-	unsigned short rmode;
-	unsigned short rmode2;
+ private:
+  void Encode(int code, unsigned char *rsid);
+  void search(void);
+  void setup_mode(int m);
 
-private:
-	void	Encode(int code, unsigned char *rsid);
-	void	search(void);
-	void	setup_mode(int m);
+  void CalculateBuckets(const rs_fft_type *pSpectrum, int iBegin, int iEnd);
+  inline int HammingDistance(int iBucket, unsigned char *p2);
+  bool search_amp(int &bin_out, int &symbol_out, unsigned char *pcode_table);
+  void apply(int iBin, int iSymbol, int extended);
 
-	void	CalculateBuckets(const rs_fft_type *pSpectrum, int iBegin, int iEnd);
-	inline int		HammingDistance(int iBucket, unsigned char *p2);
-	bool	search_amp( int &bin_out, int &symbol_out, unsigned char *pcode_table );
-	void	apply ( int iBin, int iSymbol, int extended );
+ public:
+  cRsId();
+  ~cRsId();
+  void reset();
+  void receive(const float *buf, size_t len);
+  void send(bool postidle);
+  void send_eot();
+  bool assigned(trx_mode mode);
 
-public:
-	cRsId();
-	~cRsId();
-	void	reset();
-	void	receive(const float* buf, size_t len);
-	void	send(bool postidle);
-	void	send_eot();
-	bool	assigned(trx_mode mode);
-
-friend void reset_rsid(void *who);
+  friend void reset_rsid(void *who);
 };
 
 #endif

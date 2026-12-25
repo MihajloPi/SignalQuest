@@ -4,8 +4,8 @@
 // Copyright (C) 2006-2009
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //	Copyright (C) 2005
 //	Tomi Manninen (oh2bns@sral.fi)
 //
@@ -33,34 +33,33 @@
 class mt63 : public modem {
 #define TONE_AMP 0.8
 
-private:
-	int     Interleave;
-	int     flush;
-	int     escape;
-    bool    long_integral;
+ private:
+  int Interleave;
+  int flush;
+  int escape;
+  bool long_integral;
 
-	MT63tx  *Tx;
-	MT63rx  *Rx;
+  MT63tx *Tx;
+  MT63rx *Rx;
 
-	dspLevelMonitor *InpLevel;
-	double_buff     *InpBuff;
-	double_buff     *emptyBuff;
-	bool            flushbuffer;
-	double         maxval;
+  dspLevelMonitor *InpLevel;
+  double_buff *InpBuff;
+  double_buff *emptyBuff;
+  bool flushbuffer;
+  double maxval;
 
-public:
-	mt63(trx_mode mode);
-	~mt63();
-	void    init();
-	void    rx_init();
-	void    tx_init();
-	void    restart();
-	int     rx_process(const double *buf, int len);
-	int     tx_process();
+ public:
+  mt63(trx_mode mode);
+  ~mt63();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart();
+  int rx_process(const double *buf, int len);
+  int tx_process();
 
-	void    rx_flush();
-	void	set_freq(double);
+  void rx_flush();
+  void set_freq(double);
 };
-
 
 #endif

@@ -25,59 +25,58 @@
 #include <iosfwd>
 #include <string>
 
-class RecordLoaderInterface
-{
-	RecordLoaderInterface & operator=( const RecordLoaderInterface & );
+class RecordLoaderInterface {
+  RecordLoaderInterface& operator=(const RecordLoaderInterface&);
 
-public:
-	RecordLoaderInterface();
+ public:
+  RecordLoaderInterface();
 
-	virtual void Clear() = 0 ;
+  virtual void Clear() = 0;
 
-	/// Reads just one record.
-	virtual bool ReadRecord( std::istream & ) = 0 ;
+  /// Reads just one record.
+  virtual bool ReadRecord(std::istream&) = 0;
 
-	/// Loads a file and stores it for later lookup. Returns the number of records, or -1.
-	int LoadAndRegister();
+  /// Loads a file and stores it for later lookup. Returns the number of
+  /// records, or -1.
+  int LoadAndRegister();
 
-	std::string ContentSize() const ;
+  std::string ContentSize() const;
 
-	virtual ~RecordLoaderInterface();
+  virtual ~RecordLoaderInterface();
 
-	/// Base name. In case the URL is not nice enough to build a clean data filename.
-	virtual std::string base_filename() const ;
+  /// Base name. In case the URL is not nice enough to build a clean data
+  /// filename.
+  virtual std::string base_filename() const;
 
-	/// The place where we store the data locally.
-	std::pair< std::string, bool > storage_filename(bool create_dir = false) const ;
+  /// The place where we store the data locally.
+  std::pair<std::string, bool> storage_filename(bool create_dir = false) const;
 
-	virtual const char * Url() const { return NULL; }
+  virtual const char* Url() const { return NULL; }
 
-	virtual const char * Description() const = 0 ;
+  virtual const char* Description() const = 0;
 
-	std::string Timestamp() const;
+  std::string Timestamp() const;
 
-	static void SetDataDir( const std::string & data_dir );
-}; // RecordLoaderInterface
+  static void SetDataDir(const std::string& data_dir);
+};  // RecordLoaderInterface
 
 /// Loads records from a file or an Url.
-template< class Catalog >
-class RecordLoaderSingleton
-{
-	static Catalog s_cata_inst ;
-public:
-	static Catalog & InstCatalog() {
-		return s_cata_inst ;
-	}
+template <class Catalog>
+class RecordLoaderSingleton {
+  static Catalog s_cata_inst;
+
+ public:
+  static Catalog& InstCatalog() { return s_cata_inst; }
 };
 
-template<class Catalog> Catalog RecordLoaderSingleton< Catalog >::s_cata_inst = Catalog();
+template <class Catalog>
+Catalog RecordLoaderSingleton<Catalog>::s_cata_inst = Catalog();
 
 /// Loads tabular records from a file.
-template< class Catalog >
-struct RecordLoader : public RecordLoaderInterface, public RecordLoaderSingleton<Catalog>
-{
-}; // RecordLoader
+template <class Catalog>
+struct RecordLoader : public RecordLoaderInterface,
+                      public RecordLoaderSingleton<Catalog> {};  // RecordLoader
 
 void createRecordLoader();
 
-#endif // RECORD_LOADER_H
+#endif  // RECORD_LOADER_H

@@ -4,8 +4,8 @@
 // Copyright (C) 2006-2010
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //  gmfsk Copyright (C) 2001, 2002, 2003
 //  Tomi Manninen (oh2bns@sral.fi)
 //  Copyright (C) 2004
@@ -25,7 +25,6 @@
 // along with fldigi.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-
 #ifndef _FELD_H
 #define _FELD_H
 
@@ -34,80 +33,81 @@
 #include "fftfilt.h"
 #include "mbuffer.h"
 
-#define	FeldSampleRate	8000
-#define FeldMaxSymLen	1024
+#define FeldSampleRate 8000
+#define FeldMaxSymLen 1024
 
 #define MAXLEN 512
 
-#define FELD_COLUMN_LEN     14
-#define MAX_RX_COLUMN_LEN   42
+#define FELD_COLUMN_LEN 14
+#define MAX_RX_COLUMN_LEN 42
 
 class feld : public modem {
-enum FELD_STATE {PREAMBLE, POSTAMBLE, DATA};
-protected:
-	int    RxColumnLen;
-	int    TxColumnLen;
-//rx
-	double rxphacc;
-	double rxdelta;
-	double rxcounter;
-	double agc;
-	double peakval;
-	double peakhold;
+  enum FELD_STATE { PREAMBLE, POSTAMBLE, DATA };
 
-	double rxpixrate;
-	double txpixrate;
-	double downsampleinc;
-	double upsampleinc;
-	double phi2freq;
+ protected:
+  int RxColumnLen;
+  int TxColumnLen;
+  // rx
+  double rxphacc;
+  double rxdelta;
+  double rxcounter;
+  double agc;
+  double peakval;
+  double peakhold;
 
-	C_FIR_filter	*hilbert;
-	fftfilt			*lpfilt;
-	Cmovavg			*bbfilt;
-	Cmovavg			*average;
+  double rxpixrate;
+  double txpixrate;
+  double downsampleinc;
+  double upsampleinc;
+  double phi2freq;
 
-//tx
-	FELD_STATE	tx_state;
-	double txphacc;
-	double txcounter;
-	double hell_bandwidth;
-	double filter_bandwidth;
+  C_FIR_filter *hilbert;
+  fftfilt *lpfilt;
+  Cmovavg *bbfilt;
+  Cmovavg *average;
 
-	int depth;
-	double feldcolumnrate;
-	int hardkeying;
+  // tx
+  FELD_STATE tx_state;
+  double txphacc;
+  double txcounter;
+  double hell_bandwidth;
+  double filter_bandwidth;
 
-	int preamble;
-	int postamble;
-	int prevsymb;
-	cmplx prev;
+  int depth;
+  double feldcolumnrate;
+  int hardkeying;
 
-	double OnShape[MAXLEN];
-	double OffShape[MAXLEN];
+  int preamble;
+  int postamble;
+  int prevsymb;
+  cmplx prev;
 
-	mbuffer<int> col_data;
-	int col_pointer;
-	int fntnbr;
+  double OnShape[MAXLEN];
+  double OffShape[MAXLEN];
 
-	cmplx mixer(cmplx);
-	double nco(double);
-	void	rx(cmplx);
-	void	FSKH_rx(cmplx);
-	void	send_symbol(int currsymbol, int nextsymbol);
-	void	send_null_column();
-	void	tx_char(char);
-	void	initKeyWaveform();
-public:
-	feld(trx_mode);
-	~feld();
-	void	init();
-	void	rx_init();
-	void	tx_init();
-	void 	restart();
-	int		rx_process(const double *buf, int len);
-	int		tx_process();
-	int		get_font_data(unsigned char c, int col);
+  mbuffer<int> col_data;
+  int col_pointer;
+  int fntnbr;
+
+  cmplx mixer(cmplx);
+  double nco(double);
+  void rx(cmplx);
+  void FSKH_rx(cmplx);
+  void send_symbol(int currsymbol, int nextsymbol);
+  void send_null_column();
+  void tx_char(char);
+  void initKeyWaveform();
+
+ public:
+  feld(trx_mode);
+  ~feld();
+  void init();
+  void rx_init();
+  void tx_init();
+  void restart();
+  int rx_process(const double *buf, int len);
+  int tx_process();
+  int get_font_data(unsigned char c, int col);
 };
-
 
 #endif

@@ -7,8 +7,8 @@
 // Copyright (C) 2008-2009
 //		Stelios Bounanos, M0GLD
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code 
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //  gmfsk Copyright (C) 2001, 2002, 2003
 //  Tomi Manninen (oh2bns@sral.fi)
 //  Copyright (C) 2004
@@ -40,83 +40,90 @@
 #endif
 
 #if HAVE_LINUX_PPDEV_H || HAVE_DEV_PPBUS_PPI_H
-#  define HAVE_PARPORT 1
+#define HAVE_PARPORT 1
 #else
-#  define HAVE_PARPORT 0
+#define HAVE_PARPORT 0
 #endif
 
 #ifdef __APPLE__
-#  define HAVE_UHROUTER 1
-#  define UHROUTER_FIFO_PREFIX "/tmp/microHamRouter"
+#define HAVE_UHROUTER 1
+#define UHROUTER_FIFO_PREFIX "/tmp/microHamRouter"
 #else
-#  define HAVE_UHROUTER 0
+#define HAVE_UHROUTER 0
 #endif
 
 #if HAVE_TERMIOS_H
-#  define HAVE_TTYPORT 1
+#define HAVE_TTYPORT 1
 #else
-#  define HAVE_TTYPORT 0
+#define HAVE_TTYPORT 0
 #endif
 
 struct termios;
 
-//#ifdef __MINGW32__
-#  include "serial.h"
-//#endif
+// #ifdef __MINGW32__
+#include "serial.h"
+// #endif
 
 class PTT {
-public:
-	// The ptt_t enums must be defined even if the corresponding
-	// code is not compiled.  New tags go to the end of the list.
-	enum ptt_t {
-		PTT_INVALID = -1, PTT_NONE, PTT_HAMLIB,
-		PTT_RIGCAT, PTT_TTY, PTT_PARPORT, PTT_UHROUTER, PTT_GPIO, PTT_CMEDIA
-	};
+ public:
+  // The ptt_t enums must be defined even if the corresponding
+  // code is not compiled.  New tags go to the end of the list.
+  enum ptt_t {
+    PTT_INVALID = -1,
+    PTT_NONE,
+    PTT_HAMLIB,
+    PTT_RIGCAT,
+    PTT_TTY,
+    PTT_PARPORT,
+    PTT_UHROUTER,
+    PTT_GPIO,
+    PTT_CMEDIA
+  };
 
-	PTT(ptt_t dev = PTT_NONE);
-	~PTT();
-	void set(bool on);
-	void reset(ptt_t dev);
-	Cserial serPort;
-private:
-	ptt_t pttdev;
+  PTT(ptt_t dev = PTT_NONE);
+  ~PTT();
+  void set(bool on);
+  void reset(ptt_t dev);
+  Cserial serPort;
 
-	// tty and parport
-	int pttfd;
-	struct termios* oldtio;
+ private:
+  ptt_t pttdev;
+
+  // tty and parport
+  int pttfd;
+  struct termios* oldtio;
 
 #if USE_LIBGPIOD
-	gpio_num_t ptt_gpio_num;
+  gpio_num_t ptt_gpio_num;
 
-	void open_gpio(void);
-	void set_gpio(bool ptt);
-	void close_gpio(void);
+  void open_gpio(void);
+  void set_gpio(bool ptt);
+  void close_gpio(void);
 #endif
 
 #if HAVE_UHROUTER
-	// uhrouter
-	int uhkfd[2]; // keyer
-	int uhfd[2];  // ptt
+  // uhrouter
+  int uhkfd[2];  // keyer
+  int uhfd[2];   // ptt
 #endif
 
-	void close_all(void);
+  void close_all(void);
 
-	void open_tty(void);
-	void set_tty(bool ptt);
-	void close_tty(void);
+  void open_tty(void);
+  void set_tty(bool ptt);
+  void close_tty(void);
 
 #if HAVE_PARPORT
-	void open_parport(void);
-	void set_parport(bool ptt);
-	void close_parport(void);
+  void open_parport(void);
+  void set_parport(bool ptt);
+  void close_parport(void);
 #endif
 
 #if HAVE_UHROUTER
-	void open_uhrouter(void);
-	void set_uhrouter(bool ptt);
-	void close_uhrouter(void);
+  void open_uhrouter(void);
+  void set_uhrouter(bool ptt);
+  void close_uhrouter(void);
 #endif
 };
 
-
-#endif // PTT_H_
+#endif  // PTT_H_

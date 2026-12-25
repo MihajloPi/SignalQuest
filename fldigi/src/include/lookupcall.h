@@ -37,18 +37,24 @@ extern void clear_Lookup();
 
 extern void CALLSIGNquery();
 
-enum qrz_xmlquery_t { 
-QRZXML_EXIT = -1, 
-QRZXMLNONE, 
-QRZNET, QRZCD, 
-HAMCALLNET,
-CALLOOK, 
-HAMQTH };
+enum qrz_xmlquery_t {
+  QRZXML_EXIT = -1,
+  QRZXMLNONE,
+  QRZNET,
+  QRZCD,
+  HAMCALLNET,
+  CALLOOK,
+  HAMQTH
+};
 
-enum qrz_webquery_t { 
-QRZWEB_EXIT = -1, 
-QRZWEBNONE, 
-QRZHTML, HAMCALLHTML, HAMQTHHTML, CALLOOKHTML };
+enum qrz_webquery_t {
+  QRZWEB_EXIT = -1,
+  QRZWEBNONE,
+  QRZHTML,
+  HAMCALLHTML,
+  HAMQTHHTML,
+  CALLOOKHTML
+};
 
 extern void sendEQSL(const char *url);
 extern void makeEQSL(const char *msg);

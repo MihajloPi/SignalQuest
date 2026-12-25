@@ -26,20 +26,19 @@
 #include "trx.h"
 #include "modem.h"
 
-#define	NULLMODEMSampleRate	8000
+#define NULLMODEMSampleRate 8000
 
 class NULLMODEM : public modem {
-protected:
-public:
-	NULLMODEM();
-	~NULLMODEM();
-	void	init();
-	void	rx_init();
-	void	restart();
-	void	tx_init();
-	int		rx_process(const double *buf, int len);
-	int		tx_process();
-
+ protected:
+ public:
+  NULLMODEM();
+  ~NULLMODEM();
+  void init();
+  void rx_init();
+  void restart();
+  void tx_init();
+  int rx_process(const double *buf, int len);
+  int tx_process();
 };
 
 #endif

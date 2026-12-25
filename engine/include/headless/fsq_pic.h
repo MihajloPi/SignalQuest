@@ -1,7 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Picture and window support for the headless FSQ modem, included by fsq.cxx.
+// Picture and window support for the headless FSQ modem, included by fsq.cpp.
 // Received text and pictures are forwarded to the engine. Undirected FSQ
 // only: the automatic replies of directed mode would key the transmitter
 // without the operator, so the functions that start them do nothing.

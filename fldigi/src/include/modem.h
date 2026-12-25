@@ -18,8 +18,8 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-#ifndef	_MODEM_H
-#define	_MODEM_H
+#ifndef _MODEM_H
+#define _MODEM_H
 
 #include <string>
 
@@ -34,7 +34,7 @@
 
 #include "plot_xy.h"
 
-#define	OUTBUFSIZE	65536  // needed for 5 WPM Farsnworth CW buffers
+#define OUTBUFSIZE 65536  // needed for 5 WPM Farsnworth CW buffers
 
 // Constants for signal searching & s/n threshold
 #define SIGSEARCH 5
@@ -45,270 +45,284 @@
 #define TWOPI (2.0 * M_PI)
 
 class modem {
-public:
-	static double	frequency;
-	static double	tx_frequency;
-	static bool	freqlock;
-	static unsigned long tx_sample_count;
-	static unsigned int tx_sample_rate;
-	static bool XMLRPC_CPS_TEST;
-protected:
-	cMorse	*morse;
-	trx_mode mode;
-	SoundBase	*scard;
+ public:
+  static double frequency;
+  static double tx_frequency;
+  static bool freqlock;
+  static unsigned long tx_sample_count;
+  static unsigned int tx_sample_rate;
+  static bool XMLRPC_CPS_TEST;
 
-	bool	stopflag;
-	int		fragmentsize;
-	int		samplerate;
-	bool	reverse;
-	int		sigsearch;
+ protected:
+  cMorse *morse;
+  trx_mode mode;
+  SoundBase *scard;
 
-	bool	sig_start;
-	bool	sig_stop;
-	int		sig_smpl;
-	int		symlen;
+  bool stopflag;
+  int fragmentsize;
+  int samplerate;
+  bool reverse;
+  int sigsearch;
 
-	double	bandwidth;
-	double	freqerr;
-	double	rx_corr;
-	double	tx_corr;
-	double  PTTphaseacc;
-	double  PTTchannel[OUTBUFSIZE];
+  bool sig_start;
+  bool sig_stop;
+  int sig_smpl;
+  int symlen;
 
-// for CW modem use only
-	bool	cwTrack;
-	bool	cwLock;
-	double	cwRcvWPM;
-	double	cwXmtWPM;
+  double bandwidth;
+  double freqerr;
+  double rx_corr;
+  double tx_corr;
+  double PTTphaseacc;
+  double PTTchannel[OUTBUFSIZE];
 
-	double 	squelch;
-	double	metric;
-	double	syncpos;
+  // for CW modem use only
+  bool cwTrack;
+  bool cwLock;
+  double cwRcvWPM;
+  double cwXmtWPM;
 
-	int	backspaces;
-	unsigned char *txstr;
-	unsigned char *txptr;
+  double squelch;
+  double metric;
+  double syncpos;
 
-	double outbuf[OUTBUFSIZE];
+  int backspaces;
+  unsigned char *txstr;
+  unsigned char *txptr;
 
-	bool	historyON;
-	Digiscope::scope_mode scopemode;
+  double outbuf[OUTBUFSIZE];
 
-	int scptr;
+  bool historyON;
+  Digiscope::scope_mode scopemode;
 
-	// extended s/n reporting
-	double s2n_ncount, s2n_sum, s2n_sum2, s2n_metric;
-	bool s2n_valid;
+  int scptr;
 
-	unsigned cap;
+  // extended s/n reporting
+  double s2n_ncount, s2n_sum, s2n_sum2, s2n_metric;
+  bool s2n_valid;
 
-// Audio output
-	std::string audio_filename;
-	bool play_audio;
+  unsigned cap;
 
-// CWID
-	bool CW_EOT;
-public:
-	modem();
-	virtual ~modem(){
-		delete morse;
-	}
+  // Audio output
+  std::string audio_filename;
+  bool play_audio;
 
-// these processes must be declared in the derived class
-	virtual void init();
-	virtual void tx_init () = 0;
-	virtual void rx_init () = 0;
-	virtual void restart () = 0;
-	virtual void rx_flush() {};
-	virtual int  tx_process ();
-	virtual int  rx_process (const double *, int len) = 0;
-	virtual void Audio_filename(std::string nm) { audio_filename = nm; play_audio = true; }
+  // CWID
+  bool CW_EOT;
 
-	virtual void shutdown(){};
-	virtual void set1(int, int){};
-	virtual void set2(int, int){};
-	virtual void makeTxViewer(int W, int H){};
+ public:
+  modem();
+  virtual ~modem() { delete morse; }
 
-	virtual void	searchDown() {};
-	virtual void	searchUp() {};
+  // these processes must be declared in the derived class
+  virtual void init();
+  virtual void tx_init() = 0;
+  virtual void rx_init() = 0;
+  virtual void restart() = 0;
+  virtual void rx_flush() {};
+  virtual int tx_process();
+  virtual int rx_process(const double *, int len) = 0;
+  virtual void Audio_filename(std::string nm) {
+    audio_filename = nm;
+    play_audio = true;
+  }
 
-	void		HistoryON(bool val) {historyON = val;}
-	bool		HistoryON() const { return historyON;}
+  virtual void shutdown() {};
+  virtual void set1(int, int) {};
+  virtual void set2(int, int) {};
+  virtual void makeTxViewer(int W, int H) {};
 
-	/// Inlined const getters are faster and smaller.
-	trx_mode	get_mode() const { return mode; };
-	const char	*get_mode_name() const { return mode_info[get_mode()].sname;}
-	unsigned int iface_io() const { return mode_info[get_mode()].iface_io;}
-	virtual void	set_freq(double);
-	/// Inlining small formulas is still faster and shorter.
-	int		get_freq() const { return (int)( frequency + 0.5 ); }
-	void		init_freqlock();
-	void		set_freqlock(bool);
-	void		set_sigsearch(int n) { sigsearch = n; freqerr = 0.0;};
-	bool		freqlocked() const { return freqlock;}
-	/// Getters are semantically const.
-	double		get_txfreq() const;
-	double		get_txfreq_woffset() const;
-	void		set_metric(double);
-	void		display_metric(double);
-	double		get_metric() const { return metric;}
-	void		set_reverse(bool on);
-	bool		get_reverse() const { return reverse;}
-	double		get_bandwidth() const { return bandwidth;}
-	void		set_bandwidth(double);
-	int			get_samplerate() const { return samplerate;}
-	void		set_samplerate(int);
-	void		init_queues();
+  virtual void searchDown() {};
+  virtual void searchUp() {};
 
-	void		ModulateXmtr(double *, int);
-	void		ModulateStereo(double *, double *, int, bool sample_flag = true);
+  void HistoryON(bool val) { historyON = val; }
+  bool HistoryON() const { return historyON; }
 
-	void		ModulateVideo(double *, int);
-	void		ModulateVideoStereo(double *, double *, int, bool sample_flag = true);
+  /// Inlined const getters are faster and smaller.
+  trx_mode get_mode() const { return mode; };
+  const char *get_mode_name() const { return mode_info[get_mode()].sname; }
+  unsigned int iface_io() const { return mode_info[get_mode()].iface_io; }
+  virtual void set_freq(double);
+  /// Inlining small formulas is still faster and shorter.
+  int get_freq() const { return (int)(frequency + 0.5); }
+  void init_freqlock();
+  void set_freqlock(bool);
+  void set_sigsearch(int n) {
+    sigsearch = n;
+    freqerr = 0.0;
+  };
+  bool freqlocked() const { return freqlock; }
+  /// Getters are semantically const.
+  double get_txfreq() const;
+  double get_txfreq_woffset() const;
+  void set_metric(double);
+  void display_metric(double);
+  double get_metric() const { return metric; }
+  void set_reverse(bool on);
+  bool get_reverse() const { return reverse; }
+  double get_bandwidth() const { return bandwidth; }
+  void set_bandwidth(double);
+  int get_samplerate() const { return samplerate; }
+  void set_samplerate(int);
+  void init_queues();
 
-	void		videoText();
-	void		pretone();
+  void ModulateXmtr(double *, int);
+  void ModulateStereo(double *, double *, int, bool sample_flag = true);
 
-	virtual void		send_color_image(std::string) {}
-	virtual void		send_Grey_image(std::string) {}
+  void ModulateVideo(double *, int);
+  void ModulateVideoStereo(double *, double *, int, bool sample_flag = true);
 
-	virtual void		ifkp_send_image(std::string s = "", bool grey = false){}
-	virtual void		ifkp_send_avatar(){}
-	virtual void		m_ifkp_send_avatar(){}
+  void videoText();
+  void pretone();
 
-	virtual void		thor_send_image(std::string s = "", bool grey = false){}
-	virtual void		thor_send_avatar(){}
-	virtual void		m_thor_send_avatar(){}
+  virtual void send_color_image(std::string) {}
+  virtual void send_Grey_image(std::string) {}
 
-	void		set_stopflag(bool b) { stopflag = b;};
-	bool		get_stopflag() const { return stopflag; };
+  virtual void ifkp_send_image(std::string s = "", bool grey = false) {}
+  virtual void ifkp_send_avatar() {}
+  virtual void m_ifkp_send_avatar() {}
 
-	unsigned	get_cap(void) const { return cap; }
-	enum { CAP_AFC = 1 << 0, CAP_AFC_SR = 1 << 1, CAP_REV = 1 << 2,
-	       CAP_IMG = 1 << 3, CAP_BW = 1 << 4, CAP_RX = 1 << 5,
-	       CAP_TX = 1 << 6
-	};
+  virtual void thor_send_image(std::string s = "", bool grey = false) {}
+  virtual void thor_send_avatar() {}
+  virtual void m_thor_send_avatar() {}
 
-// for CW modem use only
-	bool		get_cwTrack();
-	void		set_cwTrack(bool);
-	bool		get_cwLock();
-	void		set_cwLock(bool);
-	double		get_cwXmtWPM();
-	void		set_cwXmtWPM(double);
-	double		get_cwRcvWPM();
-	virtual void		CW_KEYLINE(bool) {};
+  void set_stopflag(bool b) { stopflag = b; };
+  bool get_stopflag() const { return stopflag; };
 
-	virtual	void		incWPM() {};
-	virtual void		decWPM() {};
-	virtual void		toggleWPM() {};
-	virtual void		sync_parameters() {};
-	virtual void		reset_rx_filter() {};
-	virtual void		update_Status() {};
+  unsigned get_cap(void) const { return cap; }
+  enum {
+    CAP_AFC = 1 << 0,
+    CAP_AFC_SR = 1 << 1,
+    CAP_REV = 1 << 2,
+    CAP_IMG = 1 << 3,
+    CAP_BW = 1 << 4,
+    CAP_RX = 1 << 5,
+    CAP_TX = 1 << 6
+  };
 
-// for waterfall id transmission
-private:
+  // for CW modem use only
+  bool get_cwTrack();
+  void set_cwTrack(bool);
+  bool get_cwLock();
+  void set_cwLock(bool);
+  double get_cwXmtWPM();
+  void set_cwXmtWPM(double);
+  double get_cwRcvWPM();
+  virtual void CW_KEYLINE(bool) {};
 
-	static  double		wfid_w[];
-	static  double		wfid_outbuf[];
-	int		vidwidth;
+  virtual void incWPM() {};
+  virtual void decWPM() {};
+  virtual void toggleWPM() {};
+  virtual void sync_parameters() {};
+  virtual void reset_rx_filter() {};
+  virtual void update_Status() {};
 
-	void	wfid_make_tones(int numchars);
-	void	wfid_send(int numchars);
+  // for waterfall id transmission
+ private:
+  static double wfid_w[];
+  static double wfid_outbuf[];
+  int vidwidth;
 
-	void	wfid_sendchars(std::string s);
+  void wfid_make_tones(int numchars);
+  void wfid_send(int numchars);
 
-	double  PTTnco();
+  void wfid_sendchars(std::string s);
 
-public:
-	std::string macro_video_text;
-	void	wfid_text(const std::string& s);
+  double PTTnco();
 
-// for CW ID transmission
-private:
-	double	cwid_keyshape[128];
-	double	cwid_phaseacc;
-	int		RT;
-	int		cwid_symbollen;
-	int		cwid_lastsym;
-public:
-	void	cwid_makeshape();
-	double	cwid_nco(double freq);
-	void	cwid_send_symbol(int bits);
-	void	cwid_send_ch(int ch);
-	void	cwid_sendtext (const std::string& s);
-	void	cwid();
-	void	set_CW_EOT() { CW_EOT = true; }
-	void	clear_CW_EOT() { CW_EOT = false; }
-	double  calWPM() {return 20;}
-	void    calWPM(double) {};
+ public:
+  std::string macro_video_text;
+  void wfid_text(const std::string &s);
 
-// for FSK keyline
-	void	resetFSK() {};
+  // for CW ID transmission
+ private:
+  double cwid_keyshape[128];
+  double cwid_phaseacc;
+  int RT;
+  int cwid_symbollen;
+  int cwid_lastsym;
 
-// for fft scan modem
-public:
-	virtual void	refresh_scope() {}
+ public:
+  void cwid_makeshape();
+  double cwid_nco(double freq);
+  void cwid_send_symbol(int bits);
+  void cwid_send_ch(int ch);
+  void cwid_sendtext(const std::string &s);
+  void cwid();
+  void set_CW_EOT() { CW_EOT = true; }
+  void clear_CW_EOT() { CW_EOT = false; }
+  double calWPM() { return 20; }
+  void calWPM(double) {};
 
-// for multi-channel modems
-public:
-	virtual void clear_viewer() {}
-	virtual void clear_ch(int n) {}
-	virtual int  viewer_get_freq(int n) {return 0; }
+  // for FSK keyline
+  void resetFSK() {};
 
-// for noise tests
-private:
-	void	add_noise(double *, int);
-	double	sigmaN (double es_ovr_n0);
-	double	gauss(double sigma);
+  // for fft scan modem
+ public:
+  virtual void refresh_scope() {}
 
-protected:
-	virtual void s2nreport(void);
+  // for multi-channel modems
+ public:
+  virtual void clear_viewer() {}
+  virtual void clear_ch(int n) {}
+  virtual int viewer_get_freq(int n) { return 0; }
 
-// JD & DF for multiple carriers
-public:
-	int  numcarriers; //Number of parallel carriers for M CAR PSK and PSKR and QPSKR
-	int  symbols; //JD for multiple carriers
-	int  acc_symbols;
-	int  char_symbols;
-	int  xmt_symbols;
-	int  ovhd_symbols;
-	int  acc_samples;
-	int  char_samples;
-	int  xmt_samples;
-	int  ovhd_samples;
+  // for noise tests
+ private:
+  void add_noise(double *, int);
+  double sigmaN(double es_ovr_n0);
+  double gauss(double sigma);
 
-// analysis / fmt modes
-	PLOT_XY *unk_pipe;
-	PLOT_XY *ref_pipe;
-	bool    write_to_csv;
+ protected:
+  virtual void s2nreport(void);
 
-	virtual void reset_unknown() {}
-	virtual void reset_reference() {}
+  // JD & DF for multiple carriers
+ public:
+  int numcarriers;  // Number of parallel carriers for M CAR PSK and PSKR and
+                    // QPSKR
+  int symbols;      // JD for multiple carriers
+  int acc_symbols;
+  int char_symbols;
+  int xmt_symbols;
+  int ovhd_symbols;
+  int acc_samples;
+  int char_samples;
+  int xmt_samples;
+  int ovhd_samples;
 
-	virtual void clear_ref_pipe() {}
-	virtual void clear_unk_pipe() {}
+  // analysis / fmt modes
+  PLOT_XY *unk_pipe;
+  PLOT_XY *ref_pipe;
+  bool write_to_csv;
 
-	virtual void start_csv() {}
-	virtual void stop_csv() {}
+  virtual void reset_unknown() {}
+  virtual void reset_reference() {}
 
-// fsq mode
-	bool    fsq_tx_image;
-	std::string xmt_string;
-	virtual double		fsq_xmtdelay() {return 0;};
-	virtual void		send_ack(std::string relay) {};
-	virtual void		fsq_send_image(std::string s){}
-	virtual std::string fsq_mycall() {return "";}
-	virtual bool		fsq_squelch_open() {return false;}
-	virtual void		fsq_transmit(void *) {}
-	virtual bool		fsq_is_rx() { return false; }
-	
-// modem decode-quality data and statistics
-public:
-	int update_quality(int value, int mode=0); // for displaying signal-quality in the GUI
-	int get_quality(int mode=0);	// return an average of the quality values
-private:
-	int quality[QUALITYDEPTH];		// array containining a 0-100 number representing the signal-quality
+  virtual void clear_ref_pipe() {}
+  virtual void clear_unk_pipe() {}
+
+  virtual void start_csv() {}
+  virtual void stop_csv() {}
+
+  // fsq mode
+  bool fsq_tx_image;
+  std::string xmt_string;
+  virtual double fsq_xmtdelay() { return 0; };
+  virtual void send_ack(std::string relay) {};
+  virtual void fsq_send_image(std::string s) {}
+  virtual std::string fsq_mycall() { return ""; }
+  virtual bool fsq_squelch_open() { return false; }
+  virtual void fsq_transmit(void *) {}
+  virtual bool fsq_is_rx() { return false; }
+
+  // modem decode-quality data and statistics
+ public:
+  int update_quality(int value,
+                     int mode = 0);  // for displaying signal-quality in the GUI
+  int get_quality(int mode = 0);     // return an average of the quality values
+ private:
+  int quality[QUALITYDEPTH];  // array containining a 0-100 number representing
+                              // the signal-quality
 };
 
 extern modem *null_modem;

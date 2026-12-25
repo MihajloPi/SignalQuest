@@ -25,72 +25,70 @@
 
 // This tells how Synop data are serialized.
 class synop_callback {
-public:
-	virtual ~synop_callback() {} ;
+ public:
+  virtual ~synop_callback() {};
 
-	// These methods could as well be pure virtual.
-	virtual bool interleaved(void) const { return true; }
-	virtual void print( const char * str, size_t nb, bool ) const  = 0;
-	virtual bool log_adif(void) const = 0;
-	virtual bool log_kml(void) const = 0 ;
+  // These methods could as well be pure virtual.
+  virtual bool interleaved(void) const { return true; }
+  virtual void print(const char* str, size_t nb, bool) const = 0;
+  virtual bool log_adif(void) const = 0;
+  virtual bool log_kml(void) const = 0;
 };
 
-
-// Implementation hidden in synop.cxx
+// Implementation hidden in synop.cpp
 class synop {
-	// When set, the output does not contain Synop sentences but only
-	// the name of the regular expression which matched. It helps
-	// for debugging because the output is independent of the locale.
-	static bool m_test_mode ;
-public:
+  // When set, the output does not contain Synop sentences but only
+  // the name of the regular expression which matched. It helps
+  // for debugging because the output is independent of the locale.
+  static bool m_test_mode;
 
-	static const synop_callback * ptr_callback ;
+ public:
+  static const synop_callback* ptr_callback;
 
-	template< class Callback >
-	static void setup()
-	{
-		static const Callback cstCall = Callback();
-		ptr_callback = &cstCall ;
-	};
+  template <class Callback>
+  static void setup() {
+    static const Callback cstCall = Callback();
+    ptr_callback = &cstCall;
+  };
 
-	static synop * instance();
+  static synop* instance();
 
-	static void regex_usage(void);
+  static void regex_usage(void);
 
-	virtual ~synop() {};
+  virtual ~synop() {};
 
-	// It is used as a global object, the constructor does not do anything.
-	virtual void init() = 0;
+  // It is used as a global object, the constructor does not do anything.
+  virtual void init() = 0;
 
-	virtual void cleanup() = 0;
+  virtual void cleanup() = 0;
 
-	/// We should have a tempo as well.
-	virtual void add(char c) = 0;
+  /// We should have a tempo as well.
+  virtual void add(char c) = 0;
 
-	// When Synop decoding is disabled.
-	virtual void flush(bool finish_decoding) = 0;
+  // When Synop decoding is disabled.
+  virtual void flush(bool finish_decoding) = 0;
 
-	virtual bool enabled(void) const = 0;
+  virtual bool enabled(void) const = 0;
 
-	static bool GetTestMode(void) { return m_test_mode ; };
-	static void SetTestMode(bool test_mode) { m_test_mode = test_mode ; };
+  static bool GetTestMode(void) { return m_test_mode; };
+  static void SetTestMode(bool test_mode) { m_test_mode = test_mode; };
 };
 
 // gathers the various data files used for Synop decoding.
 struct SynopDB {
-	// Loads the files from s given directory.
-	static bool Init( const std::string & data_dir );
+  // Loads the files from s given directory.
+  static bool Init(const std::string& data_dir);
 
-	// For testing purpose.
-	static const std::string & IndicatorToName( int wmo_indicator );
-	static const std::string IndicatorToCoordinates( int wmo_indicator );
+  // For testing purpose.
+  static const std::string& IndicatorToName(int wmo_indicator);
+  static const std::string IndicatorToCoordinates(int wmo_indicator);
 
-	// To Test the reading of our weather stations data files.
-	static const std::string & BuoyToName( const char * buoy_id );
-	static const std::string & ShipToName( const char * ship_id );
-	static const std::string & JCommToName( const char * ship_id );
+  // To Test the reading of our weather stations data files.
+  static const std::string& BuoyToName(const char* buoy_id);
+  static const std::string& ShipToName(const char* ship_id);
+  static const std::string& JCommToName(const char* ship_id);
 };
 
 // ----------------------------------------------------------------------------
 
-#endif // _SYNOP_H
+#endif  // _SYNOP_H

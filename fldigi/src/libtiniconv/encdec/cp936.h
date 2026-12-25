@@ -47,14 +47,12 @@
  * point, they are useful for some people in practice.
  */
 
-static int
-cp936_mbtowc (conv_t conv, ucs4_t *pwc, const unsigned char *s, int n)
-{
+static int cp936_mbtowc(conv_t conv, ucs4_t *pwc, const unsigned char *s,
+                        int n) {
   /* Try GBK first. */
   {
-    int ret = ces_gbk_mbtowc(conv,pwc,s,n);
-    if (ret != RET_ILSEQ)
-      return ret;
+    int ret = ces_gbk_mbtowc(conv, pwc, s, n);
+    if (ret != RET_ILSEQ) return ret;
   }
   /* Then handle the additional mappings. */
   {
@@ -65,8 +63,7 @@ cp936_mbtowc (conv_t conv, ucs4_t *pwc, const unsigned char *s, int n)
     }
     /* User-defined characters */
     if (c >= 0xa1 && c <= 0xa2) {
-      if (n < 2)
-        return RET_TOOFEW(0);
+      if (n < 2) return RET_TOOFEW(0);
       {
         unsigned char c2 = s[1];
         if ((c2 >= 0x40 && c2 < 0x7f) || (c2 >= 0x80 && c2 < 0xa1)) {
@@ -75,8 +72,7 @@ cp936_mbtowc (conv_t conv, ucs4_t *pwc, const unsigned char *s, int n)
         }
       }
     } else if ((c >= 0xaa && c < 0xb0) || (c >= 0xf8 && c < 0xff)) {
-      if (n < 2)
-        return RET_TOOFEW(0);
+      if (n < 2) return RET_TOOFEW(0);
       {
         unsigned char c2 = s[1];
         if (c2 >= 0xa1 && c2 < 0xff) {
@@ -89,20 +85,16 @@ cp936_mbtowc (conv_t conv, ucs4_t *pwc, const unsigned char *s, int n)
   return RET_ILSEQ;
 }
 
-static int
-cp936_wctomb (conv_t conv, unsigned char *r, ucs4_t wc, int n)
-{
+static int cp936_wctomb(conv_t conv, unsigned char *r, ucs4_t wc, int n) {
   /* Try GBK first. */
   {
-    int ret = ces_gbk_wctomb(conv,r,wc,n);
-    if (ret != RET_ILUNI)
-      return ret;
+    int ret = ces_gbk_wctomb(conv, r, wc, n);
+    if (ret != RET_ILUNI) return ret;
   }
   /* Then handle the additional mappings. */
   if (wc >= 0xe000 && wc < 0xe586) {
     /* User-defined characters */
-    if (n < 2)
-      return RET_TOOFEW(0);
+    if (n < 2) return RET_TOOFEW(0);
     if (wc < 0xe4c6) {
       unsigned int i = wc - 0xe000;
       unsigned int c1 = i / 94;

@@ -171,8 +171,12 @@ class PositioningState {
 /// The receivers run only while somebody listens to [events].
 class Positioning {
   const Positioning();
-  static const _channel = MethodChannel('org.fldigi/platform');
-  static const _events = EventChannel('org.fldigi/position');
+  static const _channel = MethodChannel(
+    'io.github.mihajlopi.signalquest/platform',
+  );
+  static const _events = EventChannel(
+    'io.github.mihajlopi.signalquest/position',
+  );
 
   /// Asks for the location permission if needed; true when granted.
   Future<bool> requestPermission() async =>

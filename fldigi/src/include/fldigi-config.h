@@ -24,12 +24,10 @@
 #define FLDIGI_CONFIG_H
 
 //=============================================================================
-// You can change the x1 width of the waterfall / spectrum display by modifying this
-// constant.
-// Suggest that you make the value a multiple of 100.
-// DO NOT EXCEED 4000
-// The larger the number the greater the cpu load will be for creating the
-// waterfall display
+// You can change the x1 width of the waterfall / spectrum display by modifying
+// this constant. Suggest that you make the value a multiple of 100. DO NOT
+// EXCEED 4000 The larger the number the greater the cpu load will be for
+// creating the waterfall display
 //
 // Setting the DEFAULT_IMAGE_WIDTH to 3200 will size the x1 waterfall to be
 // 800 pixels wide.  The x1 waterfall size is always DEFAULT_IMAGE_WIDTH / 4
@@ -44,24 +42,24 @@
 //=============================================================================
 
 // widget sizes internal to the waterfall widget
-#define BEZEL		 2
-#define WFTEXT		10
-#define WFSCALE     10
-#define WFMARKER     6
-#define BTN_HEIGHT	20
+#define BEZEL 2
+#define WFTEXT 10
+#define WFSCALE 10
+#define WFMARKER 6
+#define BTN_HEIGHT 20
 
 #define DEFAULT_SW 16
-//#define DEFAULT_HWFALL 144
+// #define DEFAULT_HWFALL 144
 #define DEFAULT_HWFALL 124
-//#define DEFAULT_HNOM 500
+// #define DEFAULT_HNOM 500
 #define WMIN 800
 #define HMIN 460
-//#define Wwfall		(DEFAULT_HNOM + 2 * BEZEL)
-//#define DEFAULT_WNOM (Wwfall + 2* DEFAULT_SW)
+// #define Wwfall		(DEFAULT_HNOM + 2 * BEZEL)
+// #define DEFAULT_WNOM (Wwfall + 2* DEFAULT_SW)
 
-//#define EMC_HWFALL 144
-//#define EMC_HNOM 500
-//#define EMC_WNOM (500 + 2 * DEFAULT_SW + 2 * BEZEL)
+// #define EMC_HWFALL 144
+// #define EMC_HNOM 500
+// #define EMC_WNOM (500 + 2 * DEFAULT_SW + 2 * BEZEL)
 
 extern int IMAGE_WIDTH;
 extern int Hwfall;
@@ -73,22 +71,23 @@ extern int Hmenu;
 extern int Hstatus;
 extern int Hmacros;
 
-//#define Htext		(DEFAULT_HNOM - 4 - Hwfall - Hmenu - Hstatus - Hmacros - Hqsoframe)
-//#define Hrcvtxt		(Htext) / 2
-//#define Hxmttxt		(Htext - (Hrcvtxt))
+// #define Htext		(DEFAULT_HNOM - 4 - Hwfall - Hmenu - Hstatus -
+// Hmacros - Hqsoframe) #define Hrcvtxt		(Htext) / 2 #define Hxmttxt
+// (Htext - (Hrcvtxt))
 
-#define Wmode 		95 //110
-#define Ws2n  		95 //110
-#define Wimd  		110
-#define Wwarn 		16
-#define bwTxLevel	120
-#define bwAfcOnOff	50 //60
-#define bwSqlOnOff	50 //60
-#define bwPwrSqlOnOff	50 //60
+#define Wmode 95  // 110
+#define Ws2n 95   // 110
+#define Wimd 110
+#define Wwarn 16
+#define bwTxLevel 120
+#define bwAfcOnOff 50     // 60
+#define bwSqlOnOff 50     // 60
+#define bwPwrSqlOnOff 50  // 60
 
-#define Wstatus (WNOM - Wmode - Ws2n - Wimd - bwAfcOnOff - bwSqlOnOff - bwPwrSqlOnOff - Wwarn)
+#define Wstatus \
+  (WNOM - Wmode - Ws2n - Wimd - bwAfcOnOff - bwSqlOnOff - bwPwrSqlOnOff - Wwarn)
 
 #define SCOPEWIN_MIN_WIDTH 48
 #define SCOPEWIN_MIN_HEIGHT 48
 
-#endif // FLDIGI_CONFIG_H
+#endif  // FLDIGI_CONFIG_H

@@ -53,13 +53,13 @@ extern void WKCW_connect(bool start);
 
 extern void WK_reset_timing();
 extern void WK_set_comp();
-extern int  WK_send_char(int c);
+extern int WK_send_char(int c);
 extern void WK_set_wpm();
 extern void WK_tune(bool on);
 
 extern void WK_exit();
 
-extern void  WKFSK_init();
+extern void WKFSK_init();
 extern void WKFSK_connect(bool start);
 extern void WKFSK_send_char(int ch);
 

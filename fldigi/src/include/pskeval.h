@@ -1,11 +1,11 @@
 // ----------------------------------------------------------------------------
-// pskeval.cxx  --  psk signal evaluator
+// pskeval.cpp  --  psk signal evaluator
 //
 // Copyright (C) 2008
 //		Dave Freese, W1HKJ
 //
-// This file is part of fldigi.  Adapted from code contained in gmfsk source code 
-// distribution.
+// This file is part of fldigi.  Adapted from code contained in gmfsk source
+// code distribution.
 //
 // Fldigi is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -32,19 +32,20 @@
 #define FUPPER 4000
 
 class pskeval {
-private:
-	double	sigpwr[WF_FFTLEN];
-	double	sigmin;
-	double	bw;
-public:
-	pskeval();
-	~pskeval();
-	void	clear();
-	void	setbw(double w) { bw = w;}
-	void	sigdensity();
-	double	sigpeak(int &f, int f1, int f2);
-	double	peak(int &f, int f1, int f2, double level);
-	double	power(int f1, int f2);
+ private:
+  double sigpwr[WF_FFTLEN];
+  double sigmin;
+  double bw;
+
+ public:
+  pskeval();
+  ~pskeval();
+  void clear();
+  void setbw(double w) { bw = w; }
+  void sigdensity();
+  double sigpeak(int &f, int f1, int f2);
+  double peak(int &f, int f1, int f2, double level);
+  double power(int f1, int f2);
 };
 
 #endif

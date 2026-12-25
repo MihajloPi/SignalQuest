@@ -32,48 +32,46 @@ extern int int_dinner_bell[];
 extern int int_tty_bell[];
 
 class Caudio_alert {
+ private:
+  static int int_phone_ring[];
+  static int int_audio_beeboo[];
 
-private:
-	static int int_phone_ring[];
-	static int int_audio_beeboo[];
+  c_portaudio *sc_audio;
 
-	c_portaudio *sc_audio;
+  void create_beeboo();
+  void create_phonering();
 
-	void create_beeboo();
-	void create_phonering();
+ public:
+  void bark();
+  void checkout();
+  void doesnot();
+  void diesel();
+  void steam_train();
+  void beeboo();
+  void phone();
+  void dinner_bell();
+  void tty_bell();
+  void standard_tone();
+  void file(std::string sndfile);
 
-public:
-	void bark();
-	void checkout();
-	void doesnot();
-	void diesel();
-	void steam_train();
-	void beeboo();
-	void phone();
-	void dinner_bell();
-	void tty_bell();
-	void standard_tone();
-	void file(std::string sndfile);
+  void alert(std::string s);
 
-	void alert(std::string s);
+  void monitor(double *buffer, int len, int _sr, double amp);
+  void monitor(cmplx *z, int len, double wf, int _sr);
 
-	void monitor(double *buffer, int len, int _sr, double amp);
-	void monitor(cmplx *z, int len, double wf, int _sr);
+  Caudio_alert();
+  ~Caudio_alert();
 
-	Caudio_alert();
-	~Caudio_alert();
+  int open() {
+    if (sc_audio) return sc_audio->open();
+    return 0;
+  }
+  void close() {
+    if (sc_audio) sc_audio->close();
+  }
 
-	int  open() {
-		if (sc_audio) return sc_audio->open();
-		return 0;
-	}
-	void close() {
-		if (sc_audio) sc_audio->close();
-	}
-
-	c_portaudio *pa() { return sc_audio; }
-	void init_filter() { sc_audio->init_filter(); }
-
+  c_portaudio *pa() { return sc_audio; }
+  void init_filter() { sc_audio->init_filter(); }
 };
 
 extern Caudio_alert *audio_alert;
@@ -88,27 +86,26 @@ extern void center_rxfilt_at_track();
 #include "complex.h"
 
 class Caudio_alert {
-public:
-	Caudio_alert() {}
-	~Caudio_alert() {}
+ public:
+  Caudio_alert() {}
+  ~Caudio_alert() {}
 
-	void bark() {}
-	void checkout() {}
-	void doesnot() {}
-	void diesel() {}
-	void steam_train() {}
-	void beeboo() {}
-	void phone() {}
-	void dinner_bell() {}
-	void tty_bell() {}
-	void standard_tone() {}
-	void file(std::string sndfile) {}
-	void alert(std::string s) {}
-	void monitor(double *buffer, int len, int _sr, double amp = 1.0) {}
-	void monitor(cmplx *z, int len, double wf, int _sr) {}
+  void bark() {}
+  void checkout() {}
+  void doesnot() {}
+  void diesel() {}
+  void steam_train() {}
+  void beeboo() {}
+  void phone() {}
+  void dinner_bell() {}
+  void tty_bell() {}
+  void standard_tone() {}
+  void file(std::string sndfile) {}
+  void alert(std::string s) {}
+  void monitor(double *buffer, int len, int _sr, double amp = 1.0) {}
+  void monitor(cmplx *z, int len, double wf, int _sr) {}
 
-	void init_filter() {}
-
+  void init_filter() {}
 };
 
 extern Caudio_alert *audio_alert;
@@ -117,6 +114,6 @@ extern void reset_audio_alerts();
 
 extern void center_rxfilt_at_track();
 
-#endif // USE_PORTAUDIO
+#endif  // USE_PORTAUDIO
 
 #endif

@@ -20,16 +20,15 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // ----------------------------------------------------------------------------
 
-
 #ifndef TINICONV_INT_H_
 #define TINICONV_INT_H_
 
 #include "tiniconv.h"
 
-#define RET_ILSEQ      -1
-#define RET_TOOFEW(n)  (-2-(n))
-#define RET_ILUNI      -1
-#define RET_TOOSMALL   -2
+#define RET_ILSEQ -1
+#define RET_TOOFEW(n) (-2 - (n))
+#define RET_ILUNI -1
+#define RET_TOOSMALL -2
 
 extern const struct tiniconv_charset_map_entry_s {
   xxx_mb2wc_t mb2wc;

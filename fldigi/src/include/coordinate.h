@@ -26,68 +26,66 @@
 #include <iostream>
 
 // Models a longitude or latitude.
-class CoordinateT
-{
-	// Precision is: 360 * 3600 = 1296000, 21 bits. A float might be enough.
-	double m_angle ;  // In decimal degrees, between -180.0 and 180.0.
-	bool   m_is_lon ; // Longitude or latitude.
-	// TODO: Consider adding a big offset to m_angle, instead of an extra flag.
+class CoordinateT {
+  // Precision is: 360 * 3600 = 1296000, 21 bits. A float might be enough.
+  double m_angle;  // In decimal degrees, between -180.0 and 180.0.
+  bool m_is_lon;   // Longitude or latitude.
+  // TODO: Consider adding a big offset to m_angle, instead of an extra flag.
 
-	void Check(void) const ;
+  void Check(void) const;
 
-	void Init( char direction, double degrees );
-public:
-	CoordinateT(bool ll=true)
-	: m_angle(0.0), m_is_lon(ll) {};
+  void Init(char direction, double degrees);
 
-	CoordinateT( double degrees, bool is_lon );
+ public:
+  CoordinateT(bool ll = true) : m_angle(0.0), m_is_lon(ll) {};
 
-	CoordinateT( char direction, double degrees );
+  CoordinateT(double degrees, bool is_lon);
 
-	CoordinateT( char direction, int degree, int minute, int second );
+  CoordinateT(char direction, double degrees);
 
-	double angle(void) const { return m_angle ; }
-	bool is_lon(void) const { return m_is_lon; }
+  CoordinateT(char direction, int degree, int minute, int second);
 
-	// Specific for reading from the file of navtex or wmo stations.
-	// Navtex: "57 06 N"
-	// Wmo   : "69-36N", "013-27E", "009-25E"
-	friend std::istream & operator>>( std::istream & istrm, CoordinateT & ref );
+  double angle(void) const { return m_angle; }
+  bool is_lon(void) const { return m_is_lon; }
 
-	friend std::ostream & operator<<( std::ostream & ostrm, const CoordinateT & ref );
+  // Specific for reading from the file of navtex or wmo stations.
+  // Navtex: "57 06 N"
+  // Wmo   : "69-36N", "013-27E", "009-25E"
+  friend std::istream& operator>>(std::istream& istrm, CoordinateT& ref);
 
-	class Pair ;
-}; // CoordinateT
+  friend std::ostream& operator<<(std::ostream& ostrm, const CoordinateT& ref);
+
+  class Pair;
+};  // CoordinateT
 
 // Longitude , latitude.
-class CoordinateT::Pair
-{
-	CoordinateT m_lon, m_lat ;
-public:
-	Pair() {}
+class CoordinateT::Pair {
+  CoordinateT m_lon, m_lat;
 
-	Pair( const CoordinateT & coo1, const CoordinateT & coo2 );
+ public:
+  Pair() {}
 
-	Pair( double lon, double lat );
+  Pair(const CoordinateT& coo1, const CoordinateT& coo2);
 
-	Pair( const std::string & locator );
+  Pair(double lon, double lat);
 
-	CoordinateT longitude() const { return m_lon ; }
+  Pair(const std::string& locator);
 
-	CoordinateT latitude() const { return m_lat ; }
+  CoordinateT longitude() const { return m_lon; }
 
-	CoordinateT & longitude() { return m_lon ; }
+  CoordinateT latitude() const { return m_lat; }
 
-	CoordinateT & latitude() { return m_lat ; }
+  CoordinateT& longitude() { return m_lon; }
 
-	double distance( const Pair & a ) const;
+  CoordinateT& latitude() { return m_lat; }
 
-	std::string locator() const ;
+  double distance(const Pair& a) const;
 
-	friend std::istream & operator>>( std::istream & istrm, Pair & ref );
+  std::string locator() const;
 
-	friend std::ostream & operator<<( std::ostream & ostrm, const Pair & ref );
-}; // CoordinateT::Pair
+  friend std::istream& operator>>(std::istream& istrm, Pair& ref);
 
+  friend std::ostream& operator<<(std::ostream& ostrm, const Pair& ref);
+};  // CoordinateT::Pair
 
-#endif // _COORDINATE_H
+#endif  // _COORDINATE_H

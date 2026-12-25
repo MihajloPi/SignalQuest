@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Headless counterpart of fl_digi.h: the functions through which modems
-// report results and obtain transmit text. Implemented in headless/ui_port.cxx.
+// report results and obtain transmit text. Implemented in engine/engine.cpp.
 #ifndef FLDIGI_HEADLESS_FL_DIGI_H_
 #define FLDIGI_HEADLESS_FL_DIGI_H_
 

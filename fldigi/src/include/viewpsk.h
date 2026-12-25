@@ -33,7 +33,7 @@
 #include "interleave.h"
 
 //=====================================================================
-#define	VPSKSAMPLERATE	(8000)
+#define VPSKSAMPLERATE (8000)
 #define VAFCDECAY 8
 #define MAXCHANNELS 30
 #define VSEARCHWIDTH 70
@@ -43,103 +43,100 @@
 //=====================================================================
 
 struct CHANNEL {
-	double			phaseacc;
-	cmplx			prevsymbol;
-	cmplx			quality;
-	unsigned int	shreg;
-	unsigned int	shreg2;
-	double			metric;
+  double phaseacc;
+  cmplx prevsymbol;
+  cmplx quality;
+  unsigned int shreg;
+  unsigned int shreg2;
+  double metric;
 
-	double			frequency;
-	double			freqerr;
-	double			phase;
-	double			syncbuf[16];
-	double			averageamp;
+  double frequency;
+  double freqerr;
+  double phase;
+  double syncbuf[16];
+  double averageamp;
 
-	C_FIR_filter	*fir1;
-	C_FIR_filter	*fir2;
-	viterbi 		*dec;
-	viterbi			*dec2;
+  C_FIR_filter *fir1;
+  C_FIR_filter *fir2;
+  viterbi *dec;
+  viterbi *dec2;
 
-	unsigned int 	bitshreg;
-	int 			rxbitstate;
+  unsigned int bitshreg;
+  int rxbitstate;
 
-	unsigned char	symbolpair[2];
-	int				fecmet;
-	int				fecmet2;
+  unsigned char symbolpair[2];
+  int fecmet;
+  int fecmet2;
 
-	interleave		*Rxinlv;
-	interleave		*Rxinlv2;
+  interleave *Rxinlv;
+  interleave *Rxinlv2;
 
-	int				bits;
-	double 			bitclk;
-	unsigned int	dcdshreg;
-	unsigned int	dcdshreg2;
-	int 			dcd;
-	int				waitcount;
-	int				timeout;
-	bool			reset;
-	int				acquire;
-
+  int bits;
+  double bitclk;
+  unsigned int dcdshreg;
+  unsigned int dcdshreg2;
+  int dcd;
+  int waitcount;
+  int timeout;
+  bool reset;
+  int acquire;
 };
 
 class viewpsk {
+ private:
+  trx_mode viewmode;
 
-private:
-	trx_mode	viewmode;
+  int symbollen;
+  int symbits;
+  double bandwidth;
+  int dcdbits;
 
-	int			symbollen;
-	int			symbits;
-	double		bandwidth;
-	int			dcdbits;
+  int fa;
+  int fb;
+  int ftest;
+  double test_peak_amp;
+  time_t now;
+  bool reset_all;
+  bool tracked;
+  bool browser_changed;
 
-	int			fa;
-	int			fb;
-	int			ftest;
-	double		test_peak_amp;
-	time_t		now;
-	bool		reset_all;
-	bool		tracked;
-	bool		browser_changed;
+  CHANNEL channel[MAXCHANNELS];
+  int nchannels;
+  int lowfreq;
 
-	CHANNEL		channel[MAXCHANNELS];
-	int			nchannels;
-	int			lowfreq;
+  bool _pskr;
+  bool _qpsk;
 
-	bool		_pskr;
-	bool		_qpsk;
+  pskeval *evalpsk;
 
-	pskeval*	evalpsk;
+  void rx_symbol(int ch, cmplx symbol);
+  void rx_bit(int ch, int bit);
+  void findsignal(int);
+  void afc(int);
 
-	void		rx_symbol(int ch, cmplx symbol);
-	void 		rx_bit(int ch, int bit);
-	void		findsignal(int);
-	void		afc(int);
+  void rx_bit2(int ch, int bit);
+  void rx_pskr(int ch, unsigned char symbol);
+  void rx_qpsk(int ch, int bits);
 
-	void 		rx_bit2(int ch, int bit);
-	void		rx_pskr(int ch, unsigned char symbol);
-	void		rx_qpsk(int ch, int bits);
+  bool is_valid_char(int &c);
 
-	bool		is_valid_char(int &c);
+  inline void timeout_check();
+  inline void insert();
 
-	inline void		timeout_check();
-	inline void		insert();
-
-public:
-	viewpsk(pskeval* eval, trx_mode mode);
-	~viewpsk();
-	void init();
-	void restart(trx_mode mode);
-	void rx_init() {};
-	void tx_init() {};
-	void restart() {};
-	int rx_process(const double *buf, int len);
-	int get_freq(int n);
-	void set_freq(int n, double f) { channel[n].frequency = f; }
-	void findsignals();
-	void clearch(int n);
-	void clear();
-
+ public:
+  viewpsk(pskeval *eval, trx_mode mode);
+  ~viewpsk();
+  void init();
+  void restart(trx_mode mode);
+  void rx_init() {};
+  void tx_init() {};
+  void restart() {};
+  int rx_process(const double *buf, int len);
+  int get_freq(int n);
+  void set_freq(int n, double f) { channel[n].frequency = f; }
+  void findsignals();
+  void clearch(int n);
+  void clear();
 };
 
 extern viewpsk *pskviewer;

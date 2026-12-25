@@ -31,57 +31,55 @@
 #define SR4 ((TONE_DURATION) / 4)
 
 class contestia : public modem {
-private:
+ private:
+  MFSK_Transmitter<double> *Tx;
+  MFSK_Receiver<double> *Rx;
 
-	MFSK_Transmitter < double >*Tx;
-	MFSK_Receiver < double >*Rx;
+  double *txfbuffer;
+  int txbufferlen;
 
-	double		*txfbuffer;
-	int 		txbufferlen;
+  double phaseacc;
+  cmplx prevsymbol;
+  int preamble;
+  unsigned int shreg;
 
-	double		phaseacc;
-	cmplx		prevsymbol;
-	int			preamble;
-	unsigned int	shreg;
+  double np;
+  double sp;
+  double sigpwr;
+  double noisepwr;
 
-	double		np;
-	double		sp;
-	double		sigpwr;
-	double		noisepwr;
-	
-	int			escape;
-	int			smargin;
-	int			sinteg;
-	int			tones;
-	int			bw;
-	double		tone_bw;
+  int escape;
+  int smargin;
+  int sinteg;
+  int tones;
+  int bw;
+  double tone_bw;
 
-	int			preamblesent;
-	int			postamblesent;
-	double		preamblephase;
+  int preamblesent;
+  int postamblesent;
+  double preamblephase;
 
-	double		txbasefreq;
-	double		tone_midfreq;
-	double		lastfreq;
+  double txbasefreq;
+  double tone_midfreq;
+  double lastfreq;
 
-	double		ampshape[SR4];
-	double		tonebuff[TONE_DURATION];
+  double ampshape[SR4];
+  double tonebuff[TONE_DURATION];
 
-	double		nco(double freq);
-	void		send_tones();
-	
-public:
-	contestia(trx_mode omode = MODE_CONTESTIA);
-	~contestia();
-	void init();
-	void rx_init();
-	void rx_flush();
-	void tx_init();
-	void restart();
-	int rx_process(const double *buf, int len);
-	int tx_process();
-	int unescape(int c);
+  double nco(double freq);
+  void send_tones();
+
+ public:
+  contestia(trx_mode omode = MODE_CONTESTIA);
+  ~contestia();
+  void init();
+  void rx_init();
+  void rx_flush();
+  void tx_init();
+  void restart();
+  int rx_process(const double *buf, int len);
+  int tx_process();
+  int unescape(int c);
 };
-
 
 #endif

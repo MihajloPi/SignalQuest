@@ -1,5 +1,5 @@
 // ----------------------------------------------------------------------------
-// fsk.cxx  --  FSK signal generator
+// fsk.cpp  --  FSK signal generator
 //
 // Copyright (C) 2021
 //		Dave Freese, W1HKJ
@@ -35,117 +35,111 @@
 #include <iostream>
 #include <string>
 
-//#include "io_timer.h"
+// #include "io_timer.h"
 #include "serial.h"
 
-//#include "io_timer.h"
+// #include "io_timer.h"
 
 #ifndef FSK_H
 #define FSK_H
 
-class FSK
-{
+class FSK {
 // time (msec) for one symbollen @ 45.45 baud
-#define BITLEN 0.022 //22
+#define BITLEN 0.022  // 22
 
-#define FSK_UNKNOWN	0x000
-#define	FSK_LETTERS	0x100
-#define	FSK_FIGURES	0x200
+#define FSK_UNKNOWN 0x000
+#define FSK_LETTERS 0x100
+#define FSK_FIGURES 0x200
 
 #define LTRS 0x1F
 #define FIGS 0x1B
 
-#define FSK_MARK  1
+#define FSK_MARK 1
 #define FSK_SPACE 0
 
-public:
-	FSK();
-	~FSK();
+ public:
+  FSK();
+  ~FSK();
 
-	bool open();
-	bool close();
-	void abort();
+  bool open();
+  bool close();
+  void abort();
 
-	bool sending();
+  bool sending();
 
-	void send(const char ch);
-	void send(std::string s);
-	void append(const char ch);
-	void append(std::string s);
+  void send(const char ch);
+  void send(std::string s);
+  void append(const char ch);
+  void append(std::string s);
 
-	void shift_on_space(bool b) { _shift_on_space = b; }
-	bool shift_on_space() { return _shift_on_space; }
+  void shift_on_space(bool b) { _shift_on_space = b; }
+  bool shift_on_space() { return _shift_on_space; }
 
-	void dtr(bool b) { _dtr = b; }
-	bool dtr() { return _dtr; }
+  void dtr(bool b) { _dtr = b; }
+  bool dtr() { return _dtr; }
 
-	void rts(bool b) { _dtr = !b; }
-	bool rts() { return !_dtr; }
+  void rts(bool b) { _dtr = !b; }
+  bool rts() { return !_dtr; }
 
-	void reverse(bool b) { _reverse = b; }
-	bool reverse() { return _reverse; }
+  void reverse(bool b) { _reverse = b; }
+  bool reverse() { return _reverse; }
 
-	void   open_port(std::string device_name);
+  void open_port(std::string device_name);
 
-	void device(std::string device_name) {
-		serial_device = device_name;
-	}
+  void device(std::string device_name) { serial_device = device_name; }
 
-	void fsk_shares_port(Cserial *shared_device);
+  void fsk_shares_port(Cserial *shared_device);
 
-//	size_t io_timer_id;
+  //	size_t io_timer_id;
 
-	Cserial *using_port() { return fsk_port; }
+  Cserial *using_port() { return fsk_port; }
 
-private:
+ private:
+  Cserial *fsk_port;
 
-	Cserial		*fsk_port;
+  std::string serial_device;
 
-	std::string serial_device;
+  bool shared_port;  // default is false
+  static char letters[];
+  static char figures[];
+  static const char *ascii[];
 
-	bool   shared_port; // default is false
-	static char letters[];
-	static char figures[];
-	static const char *ascii[];
+  int shift;
+  bool _shift_on_space;
+  bool _dtr;
+  bool _reverse;
 
-	int  shift;
-	bool _shift_on_space;
-	bool _dtr;
-	bool _reverse;
+  int mode;
+  int shift_state;
+  int start_bits;
+  int stop_bits;
+  int chr_bits;
 
-	int mode;
-	int  shift_state;
-	int start_bits;
-	int stop_bits;
-	int chr_bits;
+  std::string str_buff;
+  int chr_out;
+  int fsk_chr;
 
-    std::string str_buff;
-	int   chr_out;
-    int   fsk_chr;
+  int baudot_enc(int);
+  void send_baudot(int ch);
+  void fsk_out(bool);
 
-	int baudot_enc(int);
-	void send_baudot(int ch);
-	void fsk_out (bool);
+  double fsk_now();
 
-	double fsk_now();
+  void fskbit(int, double);
 
-	void fskbit (int, double);
+  bool _sending;
 
-	bool _sending;
-public:
+ public:
+  int callback_method();
 
-	int callback_method();
+  int init_fsk_thread();
+  void exit_fsk_thread();
 
-	int init_fsk_thread();
-	void exit_fsk_thread();
+  bool fsk_loop_terminate;
 
-	bool	fsk_loop_terminate;
+  pthread_t fsk_thread;
 
-	pthread_t fsk_thread;
-
-friend
-	void *fsk_loop(void *data);
-
+  friend void *fsk_loop(void *data);
 };
 
 #endif

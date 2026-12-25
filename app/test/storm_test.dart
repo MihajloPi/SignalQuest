@@ -3,9 +3,9 @@
 
 import 'dart:io';
 
-import 'package:fldigi_mobile/locator.dart';
-import 'package:fldigi_mobile/storm.dart';
-import 'package:fldigi_mobile/weather.dart';
+import 'package:signalquest/locator.dart';
+import 'package:signalquest/storm.dart';
+import 'package:signalquest/weather.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

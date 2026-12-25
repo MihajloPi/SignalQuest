@@ -26,41 +26,41 @@
 #include <sys/time.h>
 
 #ifdef __MINGW32__
-#  include <pthread.h>
+#include <pthread.h>
 #endif
 
 #if !HAVE_CLOCK_GETTIME
-#	ifndef __clockid_t_defined
-		typedef int clockid_t;
-		#define __clockid_t_defined 1
-#	endif  /* __clockid_t_defined */
+#ifndef __clockid_t_defined
+typedef int clockid_t;
+#define __clockid_t_defined 1
+#endif /* __clockid_t_defined */
 
-#	ifndef CLOCK_REALTIME
-#		define CLOCK_REALTIME 0
-#	endif
+#ifndef CLOCK_REALTIME
+#define CLOCK_REALTIME 0
+#endif
 
-#	ifndef CLOCK_MONOTONIC
-#		define CLOCK_MONOTONIC 1
-#	endif
+#ifndef CLOCK_MONOTONIC
+#define CLOCK_MONOTONIC 1
+#endif
 
-	int clock_gettime(clockid_t clock_id, struct timespec* tp);
+int clock_gettime(clockid_t clock_id, struct timespec *tp);
 #endif /* !HAVE_CLOCK_GETTIME */
 
 struct timespec operator+(const struct timespec &t0, const double &t);
 struct timespec operator-(const struct timespec &t0, const struct timespec &t1);
-struct timespec& operator-=(struct timespec &t0, const struct timespec &t1);
+struct timespec &operator-=(struct timespec &t0, const struct timespec &t1);
 bool operator>(const struct timespec &t0, const struct timespec &t1);
 bool operator==(const struct timespec &t0, const struct timespec &t1);
 
 struct timeval operator+(const struct timeval &t0, const double &t);
 struct timeval operator-(const struct timeval &t0, const struct timeval &t1);
-struct timeval& operator-=(struct timeval &t0, const struct timeval &t1);
+struct timeval &operator-=(struct timeval &t0, const struct timeval &t1);
 bool operator>(const struct timeval &t0, const struct timeval &t1);
 bool operator==(const struct timeval &t0, const struct timeval &t1);
 
 #ifndef GMTIME_R
 extern struct tm *gmtime_r(const time_t *timer, struct tm *tmbuf);
-extern struct tm *localtime_r(const time_t *_Time,struct tm *_Tm);
+extern struct tm *localtime_r(const time_t *_Time, struct tm *_Tm);
 #endif
 
-#endif // TIMEOPS_H_
+#endif  // TIMEOPS_H_
