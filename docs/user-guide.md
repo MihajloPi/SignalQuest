@@ -46,7 +46,7 @@ From top to bottom:
 
 **Settings > Appearance > Look** changes the whole app:
 
-- **Standard**: light or dark, as set in Android.
+- **Standard**, the default: Material Design, light or dark as set in Android.
 - **Field radio**: metal panels, amber displays and segment meters.
 - **Terminal**: thin frames and fixed-width letters.
 - **Glass**: translucent panels on a dark gradient.

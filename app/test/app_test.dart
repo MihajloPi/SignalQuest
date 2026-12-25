@@ -1768,6 +1768,17 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a new installation has the standard look', (tester) async {
+    await launch(tester);
+    expect(controller.prefs.getString('look'), isNull);
+    expect(controller.look.value, AppLook.standard);
+    expect(
+      LookStyle.of(tester.element(find.byTooltip('Settings'))),
+      AppLook.standard,
+    );
+    await finish(tester);
+  });
+
   testWidgets('the look is chosen in the settings and kept', (tester) async {
     await launch(tester);
     await tester.tap(find.byTooltip('Settings'));
