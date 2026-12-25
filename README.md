@@ -1,11 +1,11 @@
+<p align="center"><a href="https://ko-fi.com/mihajlopi"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
+
 <p align="center"><img src="docs/images/hero.jpg" alt="SignalQuest on a phone, sending a picture, and on a tablet, receiving a radiogram"></p>
 
 <p align="center">
   <a href="docs/video/signalquest-teaser.mp4"><img src="docs/video/signalquest-teaser.webp" width="300" alt="Teaser: text, SSTV contact, logbook, radiogram and looks"></a><br>
   <a href="docs/video/signalquest-teaser.mp4">Watch the teaser with sound</a> (83 s; long transmissions are sped up)
 </p>
-
-<p align="center"><a href="https://ko-fi.com/mihajlopi">☕ Support SignalQuest on Ko-fi</a></p>
 
 # SignalQuest
 
