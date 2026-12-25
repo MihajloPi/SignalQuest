@@ -53,6 +53,13 @@ changes of each version in the layout that F-Droid and the Google Play tools rea
 For Google Play, declare the microphone foreground service (receiving while the
 screen is off) and give a public address of `docs/privacy.md`.
 
+## The support link
+
+The workflow builds with `--dart-define=SUPPORT_LINK=true`, which shows "Support
+the developer" at the end of the settings. Build without it for Google Play: apps
+with links to donation pages have been rejected there. The store texts must not
+mention the page either.
+
 ## Before a release
 
 - Update `CHANGELOG.md` and the version.

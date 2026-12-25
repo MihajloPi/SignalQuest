@@ -94,6 +94,10 @@ class Platform {
   Future<void> updateReception(String text) =>
       _channel.invokeMethod('updateReception', text);
 
+  /// Opens a web page in the browser; false if there is none.
+  Future<bool> openPage(String url) async =>
+      await _channel.invokeMethod<bool>('openPage', url) ?? false;
+
   Future<void> stopReception() => _channel.invokeMethod('stopReception');
 
   /// Turns the checks for thunderstorms while the app is closed on or off.

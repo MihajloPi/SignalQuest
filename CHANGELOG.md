@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- "Support the developer" in the settings of the version from GitHub
+
 ## 1.0.2 - 2026-12-25
 
 - Uses about 300 MB less memory: room for 100,000 log entries was reserved but

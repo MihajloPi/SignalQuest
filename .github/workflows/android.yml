@@ -84,6 +84,7 @@ jobs:
         run: |
           flutter analyze
           flutter test
+          flutter test --dart-define=SUPPORT_LINK=true --plain-name 'support link'
       - name: Unpack the signing key
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -100,7 +101,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --target-platform android-arm64 --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release --target-platform android-arm64 --build-number "$GITHUB_RUN_NUMBER" \
+            --dart-define=SUPPORT_LINK=true
           mkdir -p ../dist
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/SignalQuest-arm64.apk
       - name: Remove the signing key

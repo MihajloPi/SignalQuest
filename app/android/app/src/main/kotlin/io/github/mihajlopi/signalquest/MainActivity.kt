@@ -106,6 +106,7 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                         result.success(null)
                     }
+                    "openPage" -> result.success(openPage(call.arguments as String))
                     "pickPicture" -> pickPicture(result)
                     "startReception" -> startReception(call.arguments as String, result)
                     "updateReception" -> {
@@ -168,6 +169,14 @@ class MainActivity : FlutterActivity() {
         ReceptionService.onStopped = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
+
+    private fun openPage(url: String): Boolean =
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            false
+        }
 
     private fun requestMicrophone(result: MethodChannel.Result) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

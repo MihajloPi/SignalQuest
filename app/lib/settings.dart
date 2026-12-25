@@ -14,6 +14,7 @@ import 'macros_page.dart';
 import 'picture_gallery.dart';
 import 'platform.dart';
 import 'station_form.dart';
+import 'support.dart';
 import 'waterfall_colors.dart';
 import 'weather_sheet.dart';
 
@@ -158,6 +159,12 @@ class _SettingsPageState extends State<SettingsPage> {
       style: TextStyle(color: Theme.of(context).colorScheme.primary),
     ),
   );
+
+  Future<void> _openSupport(String url) async {
+    if (await c.platform.openPage(url) || !mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('No browser was found for $url')));
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -326,6 +333,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   'the terms of the GNU GPL, version 3 or later.',
             ),
           ),
+          if (supportUrl case final url?)
+            ListTile(
+              key: const Key('support'),
+              leading: const Icon(Icons.favorite_border),
+              title: const Text('Support the developer'),
+              subtitle: const Text('Opens Ko-fi in the browser'),
+              onTap: () => _openSupport(url),
+            ),
           const ListTile(
             title: Text(
               'City names: GeoNames.org, CC BY 4.0. Map: Natural Earth. SSTV: MMSSTV by Makoto '

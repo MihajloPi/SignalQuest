@@ -137,6 +137,13 @@ class FakeEngine implements Engine {
 }
 
 class FakePlatform extends Platform {
+  final pages = <String>[];
+  @override
+  Future<bool> openPage(String url) async {
+    pages.add(url);
+    return true;
+  }
+
   FakePlatform({this.granted = true});
   bool granted;
   int permissionRounds = 0;
@@ -1871,5 +1878,28 @@ void main() {
       await first;
       await check();
     });
+  });
+
+  testWidgets('the support link is only in builds that ask for it', (
+    tester,
+  ) async {
+    await launch(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Based on fldigi'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final link = find.byKey(const Key('support'));
+    if (const bool.fromEnvironment('SUPPORT_LINK')) {
+      await tester.tap(link);
+      expect(platform.pages, ['https://ko-fi.com/mihajlopi']);
+    } else {
+      expect(link, findsNothing);
+    }
+    await finish(tester);
   });
 }
