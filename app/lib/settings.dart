@@ -7,12 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ascii.dart';
 import 'controller.dart';
-import 'file_modes.dart';
 import 'look.dart';
 import 'macros.dart';
 import 'macros_page.dart';
-import 'picture_gallery.dart';
 import 'platform.dart';
+import 'rig_view.dart';
 import 'station_form.dart';
 import 'support.dart';
 import 'waterfall_colors.dart';
@@ -59,18 +58,6 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
-
-  Widget _choice(String title, String option, List<String> labels) => ListTile(
-    title: Text(title),
-    trailing: DropdownButton<int>(
-      value: c.options[option]!.toInt(),
-      items: [
-        for (final (i, label) in labels.indexed)
-          DropdownMenuItem(value: i, child: Text(label)),
-      ],
-      onChanged: (v) => c.setOption(option, v!.toDouble()),
-    ),
-  );
 
   Widget _audioPort(String title, {required bool input}) {
     final port = input ? c.inputPort : c.outputPort;
@@ -232,6 +219,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           ..._weather(),
+          _heading('Radio'),
+          RigSettings(rig: c.rig),
           _heading('Audio'),
           _audioPort('Audio input', input: true),
           _audioPort('Audio output', input: false),
@@ -272,7 +261,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _switch(
             'Send RSID',
-            'Identify the mode at the start of each transmission',
+            'Identify the mode at the start of each transmission, except CW',
             'rsid_tx',
           ),
           ListTile(
@@ -286,36 +275,6 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: (v) => c.setOption('kgstv_scale', v!),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Received and sent pictures'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PicturesPage(controller: c),
-              ),
-            ),
-          ),
-          _heading('RTTY custom'),
-          _choice('Speed', 'rtty_baud', [
-            for (final baud in rttyBauds) '$baud baud',
-          ]),
-          _choice('Shift', 'rtty_shift', const [
-            '23 Hz',
-            '85 Hz',
-            '160 Hz',
-            '170 Hz',
-            '182 Hz',
-            '200 Hz',
-            '240 Hz',
-            '350 Hz',
-            '425 Hz',
-            '850 Hz',
-          ]),
-          _choice('Characters', 'rtty_bits', const [
-            '5 bits (Baudot)',
-            '7 bits (ASCII)',
-            '8 bits (ASCII)',
-          ]),
           ListTile(
             leading: Image.asset('assets/brand/logo.png', width: 48),
             title: const Text('SignalQuest'),

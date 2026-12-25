@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Received and sent pictures have a tab of their own instead of a line in the settings
+- The settings of RTTY custom are with the RTTY modes
+- No RSID before CW
+- Radio control through rigctld (Hamlib): frequency, mode and switching to transmit
+- Answer a received picture with it in a corner of your own, in SSTV, KG-STV and
+  radiograms
+
 ## 1.0.3 - 2026-12-25
 
 - "Support the developer" in the settings of the version from GitHub

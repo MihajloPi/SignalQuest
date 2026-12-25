@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ascii.dart';
 import 'controller.dart';
 import 'picture_store.dart';
+import 'radiogram_page.dart';
 
 /// Small versions of the received or the sent pictures, in one row.
 class PictureStrip extends StatelessWidget {
@@ -65,29 +66,74 @@ Future<void> showPicture(
   ),
 );
 
+/// Lets the user choose one of the received pictures.
+Future<PictureRecord?> chooseReceivedPicture(
+  BuildContext context,
+  Controller controller,
+) => showModalBottomSheet<PictureRecord>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (_) => DraggableScrollableSheet(
+    expand: false,
+    builder: (_, scroll) => _PictureGrid(
+      controller: controller,
+      sent: false,
+      scroll: scroll,
+      onTap: Navigator.pop<PictureRecord>,
+    ),
+  ),
+);
+
+/// Puts [record] small on the picture to send. Returns whether it could.
+Future<bool> useAsInset(Controller c, PictureRecord record) async {
+  try {
+    await c.composer.loadInset(await record.file.readAsBytes());
+  } on Exception {
+    messengerKey.currentState?.showSnackBar(
+      const SnackBar(content: Text('This picture cannot be read')),
+    );
+    return false;
+  }
+  // The answer goes to its sender.
+  if (record.call.isNotEmpty && c.qso['CALL']!.isEmpty) {
+    c.composer.update(() => c.setQso('CALL', record.call));
+  }
+  return true;
+}
+
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail({
     required this.controller,
     required this.records,
     required this.index,
     this.width,
+    this.onTap,
   });
   final Controller controller;
   final List<PictureRecord> records;
   final int index;
   final double? width;
 
+  /// Instead of showing the picture.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) => Semantics(
     label: records[index].description,
     button: true,
     child: InkWell(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              _Viewer(controller: controller, records: records, index: index),
-        ),
-      ),
+      onTap:
+          onTap ??
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => _Viewer(
+                controller: controller,
+                records: records,
+                index: index,
+              ),
+            ),
+          ),
       child: Image.file(
         records[index].file,
         width: width,
@@ -124,13 +170,33 @@ class PicturesPage extends StatelessWidget {
       ),
       body: ListenableBuilder(
         listenable: controller.pictures,
-        builder: (_, _) =>
-            TabBarView(children: [_grid(sent: false), _grid(sent: true)]),
+        builder: (_, _) => TabBarView(
+          children: [
+            _PictureGrid(controller: controller, sent: false),
+            _PictureGrid(controller: controller, sent: true),
+          ],
+        ),
       ),
     ),
   );
+}
 
-  Widget _grid({required bool sent}) {
+class _PictureGrid extends StatelessWidget {
+  const _PictureGrid({
+    required this.controller,
+    required this.sent,
+    this.scroll,
+    this.onTap,
+  });
+  final Controller controller;
+  final bool sent;
+  final ScrollController? scroll;
+
+  /// Instead of showing the picture.
+  final void Function(BuildContext, PictureRecord)? onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final records = controller.pictures.list(sent: sent);
     if (records.isEmpty) {
       return Center(
@@ -138,6 +204,7 @@ class PicturesPage extends StatelessWidget {
       );
     }
     return GridView.builder(
+      controller: scroll,
       padding: const EdgeInsets.all(8),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 220,
@@ -154,6 +221,7 @@ class PicturesPage extends StatelessWidget {
               controller: controller,
               records: records,
               index: i,
+              onTap: onTap == null ? null : () => onTap!(context, records[i]),
             ),
           ),
           Text(
@@ -206,15 +274,30 @@ class _ViewerState extends State<_Viewer> {
       );
       return;
     }
-    c.showSentPictures.value = true;
-    navigator.popUntil((route) => route.isFirst);
-    if (c.engine.pictureSize(c.status.mode) == null) {
-      messengerKey.currentState?.showSnackBar(
-        const SnackBar(
-          content: Text('Choose an SSTV or KG-STV mode to send the picture'),
-        ),
-      );
+    _showComposition(navigator);
+  }
+
+  Future<void> _answer() async {
+    final navigator = Navigator.of(context);
+    if (await useAsInset(widget.controller, _record)) {
+      _showComposition(navigator);
     }
+  }
+
+  void _showComposition(NavigatorState navigator) {
+    final c = widget.controller;
+    c.showSentPictures.value = true;
+    c.tab.value = 0;
+    navigator.popUntil((route) => route.isFirst);
+    final String hint;
+    if (radiogramModes.contains(c.mode?.name)) {
+      hint = 'Open Radiogram and tap Compose to send the picture';
+    } else if (c.engine.pictureSize(c.status.mode) == null) {
+      hint = 'Choose an SSTV or KG-STV mode to send the picture';
+    } else {
+      return;
+    }
+    messengerKey.currentState?.showSnackBar(SnackBar(content: Text(hint)));
   }
 
   Future<void> _delete() async {
@@ -261,6 +344,12 @@ class _ViewerState extends State<_Viewer> {
     appBar: AppBar(
       title: Text(_record.sent ? 'Sent' : 'Received'),
       actions: [
+        if (!_record.sent)
+          IconButton(
+            tooltip: 'Answer with this picture in the corner',
+            onPressed: _answer,
+            icon: const Icon(Icons.reply),
+          ),
         IconButton(
           tooltip: 'Edit and send',
           onPressed: _reuse,

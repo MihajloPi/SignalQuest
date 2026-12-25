@@ -41,8 +41,9 @@ missing blocks and Japanese text are not supported.
 ## Recognition in Auto
 
 These have no RSID, or none that fldigi knows, so Auto does not recognize them:
-RTTY-75N, RTTY-100, QPSK-500, Olivia 64-500 and 64-1K, MFSK-4, FSQ, SCAMP,
-NAVTEX, SITOR-B and WEFAX. Choose them by hand.
+CW, RTTY-75N, RTTY-100, QPSK-500, Olivia 64-500 and 64-1K, MFSK-4, FSQ, SCAMP,
+NAVTEX, SITOR-B and WEFAX. Choose them by hand. fldigi can announce CW with an RSID, which
+Auto follows, but SignalQuest never sends one before CW.
 
 ## Weak signals
 

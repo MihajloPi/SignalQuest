@@ -2,7 +2,8 @@
 # Copyright (C) 2026 MihajloPi and SignalQuest contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs switch_send from SSTV to every mode that sends text, and from modes that
-# cannot send text to BPSK-31.  usage: switch_send.sh <switch_send> <loopback>
+# cannot send text to BPSK-31, and checks which modes send an RSID.
+#  usage: switch_send.sh <switch_send> <loopback>
 SWITCH_SEND=$1 LOOPBACK=$2
 export SWITCH_SEND
 id() { "$LOOPBACK" --list | awk -v name="$1" '$2 == name { print $1; exit }'; }
@@ -11,6 +12,9 @@ sstv=$(id Robot)
 results=$({
   for first in "$sstv" "$(id SSB)" "$(id WWV)" "$(id CW)"; do
     echo "$first $psk"
+  done
+  for mode in CW BPSK-31 RTTY-45 MFSK-32; do
+    echo "$psk $(id "$mode") rsid"
   done
   "$LOOPBACK" --list |
     grep -vE ' (NULL|SSB|WWV|Freq.*|WEFAX.*)$' |

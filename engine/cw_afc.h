@@ -123,7 +123,8 @@ class CwAfc {
   int reach_ = kSide;  // steps
   int rate_ = 0, frames_ = 0;
   size_t filled_ = 0;
-  std::vector<double> frame_, power_, waves_;
+  dsp::Buffer frame_, waves_;
+  std::vector<double> power_;
 };
 
 #endif  // FLDIGI_HEADLESS_CW_AFC_H_

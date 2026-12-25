@@ -22,6 +22,7 @@ import 'picture_store.dart';
 import 'platform.dart';
 import 'radiogram_page.dart';
 import 'positioning.dart';
+import 'rig.dart';
 import 'station.dart';
 import 'storm.dart';
 import 'storm_job.dart';
@@ -72,7 +73,9 @@ class Controller extends ChangeNotifier {
     this.positioning = const Positioning(),
     WeatherService? weather,
     StormService? stormService,
-  }) : _weather = weather ?? WeatherService(),
+    Rig? rig,
+  }) : rig = rig ?? Rig(prefs),
+       _weather = weather ?? WeatherService(),
        _stormService = stormService ?? StormService() {
     for (final e in optionDefaults.entries) {
       options[e.key] = prefs.getDouble(e.key) ?? e.value;
@@ -88,7 +91,79 @@ class Controller extends ChangeNotifier {
               Macro(m['name'] as String, m['text'] as String),
           ];
     clearQso();
+    this.rig.addListener(_onRig);
   }
+
+  /// The radio, if rigctld controls it.
+  final Rig rig;
+  int? _rigFrequency;
+
+  void _onRig() {
+    if (_keyed && !rig.connected) {
+      _keyed = false;
+      rigError = 'Stopped, because the connection to rigctld was lost';
+      stopTransmitting();
+    }
+    final hz = rig.frequency;
+    if (hz == null || hz == _rigFrequency) return;
+    _rigFrequency = hz;
+    qso['FREQ'] = megahertz(hz);
+  }
+
+  /// The radio is being switched to transmit; the sound follows.
+  bool _keying = false;
+
+  /// The radio transmits, and has to be switched back afterwards.
+  bool _keyed = false;
+  bool _keyedStarted = false;
+  int _keyedPolls = 0;
+
+  /// Why the radio did not transmit, or empty.
+  String rigError = '';
+
+  /// Calls [send] once the radio transmits, so that nothing is cut off.
+  /// Without a radio to switch it does so at once.
+  void _onAir(void Function() send) {
+    if (inBackground || _keying) return;
+    if (!rig.enabled || !rig.controlsPtt || transmitting || _keyed) {
+      send();
+      return;
+    }
+    unawaited(_keyAndSend(send));
+  }
+
+  Future<void> _keyAndSend(void Function() send) async {
+    _keying = true;
+    rigError = '';
+    final error = await rig.setPtt(on: true);
+    // Stop was pressed, or the app has left the screen.
+    final cancelled = !_keying || inBackground || !_started;
+    _keying = false;
+    if (cancelled || error != null) {
+      if (error != null) rigError = 'Not sent. $error';
+      await rig.setPtt(on: false);
+      if (_started) notifyListeners();
+      return;
+    }
+    _keyed = true;
+    _keyedStarted = false;
+    _keyedPolls = 0;
+    send();
+  }
+
+  /// Switches the radio back when the sound has ended or did not start.
+  void _followRig() {
+    if (!_keyed) return;
+    if (transmitting) {
+      _keyedStarted = true;
+    } else if (_keyedStarted || ++_keyedPolls >= _maxUnstartedPolls) {
+      _keyed = false;
+      unawaited(rig.setPtt(on: false));
+    }
+  }
+
+  /// Sends a tone to adjust the radio.
+  void sendTone() => _onAir(engine.tune);
 
   late final composer = PictureComposer(prefs);
   late final pictures = PictureStore(
@@ -226,6 +301,7 @@ class Controller extends ChangeNotifier {
     if (!_started) return;
     engine.start(_deviceId(input: true), _deviceId(input: false));
     _pollEvery(_visiblePoll);
+    rig.start();
     if (background) await _startReception();
     notifyListeners();
   }
@@ -288,7 +364,8 @@ class Controller extends ChangeNotifier {
       return;
     }
     inBackground = true;
-    if (transmitting) engine.receive(immediate: true);
+    _keying = false;
+    if (transmitting || _keyed) engine.receive(immediate: true);
     _applyReceivers();
     _pollEvery(_backgroundPoll);
   }
@@ -415,6 +492,8 @@ class Controller extends ChangeNotifier {
       engine.stop();
       poll();
     }
+    _keying = _keyed = false;
+    unawaited(rig.stop());
     _started = false;
   }
 
@@ -441,6 +520,7 @@ class Controller extends ChangeNotifier {
   void poll() {
     final old = status;
     status = engine.status();
+    _followRig();
     _keepRunning();
     if (status.mode != old.mode) message = secondary = '';
     var changed = _checkInput();
@@ -682,6 +762,7 @@ class Controller extends ChangeNotifier {
 
   /// Ends a transmission at once, or a file whose sending has not begun.
   void stopTransmitting() {
+    _keying = false;
     engine.receive(immediate: true);
     if (!transmitting) outgoing = null;
     notifyListeners();
@@ -772,18 +853,21 @@ class Controller extends ChangeNotifier {
 
   /// Sends [file] in the current mode, or only the [parts] of it.
   void sendFile(EncodedFile file, {List<int>? parts}) {
-    if (inBackground) return;
-    sentFile = file;
-    requestedParts = const [];
-    _transmitFileText(file.name, file.transmission(parts));
+    _onAir(() {
+      sentFile = file;
+      requestedParts = const [];
+      _transmitFileText(file.name, file.transmission(parts));
+    });
   }
 
   /// Asks the sender of [incomingFile] for what is missing, in its mode.
   void requestMissingParts() {
     final request = incomingFile?.request;
-    if (inBackground || request == null || request.chunks.isEmpty) return;
-    if (_fileMode >= 0 && status.mode != _fileMode) engine.setMode(_fileMode);
-    _transmitFileText('request', request.text(station['mycall']!));
+    if (request == null || request.chunks.isEmpty) return;
+    _onAir(() {
+      if (_fileMode >= 0 && status.mode != _fileMode) engine.setMode(_fileMode);
+      _transmitFileText('request', request.text(station['mycall']!));
+    });
   }
 
   void _transmitFileText(String name, String text) {
@@ -812,9 +896,10 @@ class Controller extends ChangeNotifier {
 
   /// Sends a picture made for the current mode, and keeps a copy.
   void sendPicture(PictureData p) {
-    if (inBackground) return;
-    engine.transmitPicture(p.rgba);
-    unawaited(savePicture(p, sent: true));
+    _onAir(() {
+      engine.transmitPicture(p.rgba);
+      unawaited(savePicture(p, sent: true));
+    });
   }
 
   /// The radiogram that is being written.
@@ -823,15 +908,16 @@ class Controller extends ChangeNotifier {
   /// Sends [text] with the [pictures] in the places of [pictureMark], and the
   /// callsign before and after it.
   void sendRadiogram(String text, List<OutgoingPicture> pictures) {
-    if (inBackground) return;
-    final call = station['mycall']!;
-    engine.transmitRadiogram('de $call\n${text}de $call\n', pictures);
-    _unsentPictures.clear();
-    for (final p in pictures) {
-      final entry = LogEntry.picture(TextKind.tx, p.data);
-      _unsentPictures.add(entry);
-      unawaited(savePicture(p.data, sent: true, entry: entry));
-    }
+    _onAir(() {
+      final call = station['mycall']!;
+      engine.transmitRadiogram('de $call\n${text}de $call\n', pictures);
+      _unsentPictures.clear();
+      for (final p in pictures) {
+        final entry = LogEntry.picture(TextKind.tx, p.data);
+        _unsentPictures.add(entry);
+        unawaited(savePicture(p.data, sent: true, entry: entry));
+      }
+    });
   }
 
   /// Clears the received text and returns it for [restoreLog].
@@ -851,6 +937,9 @@ class Controller extends ChangeNotifier {
 
   /// Whether the picture screen shows what is sent instead of received.
   final showSentPictures = ValueNotifier(false);
+
+  /// The tab on the screen: 0 for the radio, 1 for the pictures.
+  final tab = ValueNotifier(0);
 
   /// The station that sent the last picture. SSTV sends the callsign after
   /// the picture, KG-STV before it.
@@ -1125,7 +1214,9 @@ class Controller extends ChangeNotifier {
         'QTH': '',
         'GRIDSQUARE': '',
         'COUNTRY': '',
-        'FREQ': prefs.getString('frequency') ?? '',
+        'FREQ': rig.frequency == null
+            ? prefs.getString('frequency') ?? ''
+            : megahertz(rig.frequency!),
         'NOTES': '',
       });
     qsoStart = null;
@@ -1198,7 +1289,7 @@ class Controller extends ChangeNotifier {
   /// Sends [text]. Details saved by older versions, or read from a logbook
   /// file, may still hold other characters, so they are removed here.
   void transmit(String text) {
-    if (!inBackground) engine.transmit(ascii(text), end: true);
+    _onAir(() => engine.transmit(ascii(text), end: true));
   }
 
   Expansion expand(String template, {String weather = ''}) {
@@ -1222,6 +1313,9 @@ class Controller extends ChangeNotifier {
   @override
   void dispose() {
     stop();
+    rig
+      ..removeListener(_onRig)
+      ..dispose();
     _stormTimer?.cancel();
     waterfall.dispose();
     live.dispose();
@@ -1230,6 +1324,7 @@ class Controller extends ChangeNotifier {
     picture.dispose();
     composer.dispose();
     showSentPictures.dispose();
+    tab.dispose();
     pictures.dispose();
     receivedFile.dispose();
     super.dispose();

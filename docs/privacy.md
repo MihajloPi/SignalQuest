@@ -14,6 +14,8 @@ logbook, pictures and files stay on the phone.
 - **Thunderstorm warning**, only if you turn it on: the same, every 10 to 15
   minutes, also while the app is closed, with 24 more points up to 75 km around
   you.
+- **Radio control**, only if you turn it on: commands for your radio go to the
+  computer you entered, without encryption.
 - **Sharing and exporting**, when you do it.
 
 Android's own backup, if it is on, may include the app's data (station, logbook,
@@ -30,7 +32,7 @@ Wi-Fi, depending on your phone's location settings.
 | Location (precise and approximate) | Finding your locator, only when you open the position page or ask for your position in the station form |
 | Notifications, vibration | Showing background reception, received pictures and thunderstorm warnings |
 | Foreground service, wake lock | Background reception, only when turned on |
-| Internet, network state | Weather |
+| Internet, network state | Weather, radio control |
 | Start after a restart | Thunderstorm warning, only when turned on |
 
 The camera and gallery are opened through Android's own apps, so the app sees

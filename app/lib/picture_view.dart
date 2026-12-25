@@ -195,12 +195,14 @@ class _PictureModeViewState extends State<PictureModeView> {
     builder: (context, _) {
       final size = c.engine.pictureSize(c.status.mode);
       if (!composer.ready || size == null) {
-        return const Center(
+        return Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Text(
               'Take a photo, choose one from the gallery, or write on a plain '
-              'background.',
+              'background.'
+              '${composer.inset == null ? '' : ' The received picture will be '
+                        'in its corner.'}',
               textAlign: TextAlign.center,
             ),
           ),

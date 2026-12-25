@@ -164,11 +164,80 @@ class PictureComposer extends ChangeNotifier {
   /// The colour behind the photo, or alone.
   int background = 0xff1a237e;
 
+  ui.Image? _inset;
+
+  /// A received picture, shown small to its sender in the answer.
+  ui.Image? get inset => _inset;
+
+  static const minInset = 0.15, maxInset = 0.7;
+
+  /// The centre of [inset], and its width.
+  Offset insetCentre = const Offset(1, 1);
+  double insetWidth = 0.35;
+
+  /// Throws an [Exception] if [bytes] are not a picture.
+  Future<void> loadInset(Uint8List bytes) async {
+    final image = await _decode(bytes);
+    _inset?.dispose();
+    _inset = image;
+    notifyListeners();
+  }
+
+  void removeInset() => update(() {
+    _inset?.dispose();
+    _inset = null;
+  });
+
+  /// Where [inset] is drawn, always inside the picture.
+  Rect? insetRect(Size size) {
+    final image = _inset;
+    if (image == null) return null;
+    // A high picture must not cover the whole height.
+    final scale = math.min(
+      insetWidth * size.width / image.width,
+      maxInset * size.height / image.height,
+    );
+    final width = image.width * scale, height = image.height * scale;
+    final margin = size.shortestSide * 0.03;
+    double inside(double centre, double length, double total) =>
+        (centre * total - length / 2).clamp(margin, total - length - margin);
+    return Rect.fromLTWH(
+      inside(insetCentre.dx, width, size.width),
+      inside(insetCentre.dy, height, size.height),
+      width,
+      height,
+    );
+  }
+
+  void _paintInset(ui.Canvas canvas, Size size) {
+    final image = _inset, rect = insetRect(size);
+    if (image == null || rect == null) return;
+    canvas
+      ..drawRect(
+        rect.inflate(math.max(1, size.shortestSide * 0.008)),
+        Paint()..color = const Color(0xffffffff),
+      )
+      ..drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        rect,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+  }
+
   /// Large enough for zooming in, and safe for the memory of the phone.
   static const _maxPhotoSide = 1600;
 
   /// Throws an [Exception] if [bytes] are not a picture.
   Future<void> load(Uint8List bytes) async {
+    final image = await _decode(bytes);
+    _photo?.dispose();
+    _photo = image;
+    ready = true;
+    resetPhoto();
+  }
+
+  static Future<ui.Image> _decode(Uint8List bytes) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
@@ -184,10 +253,7 @@ class PictureComposer extends ChangeNotifier {
     );
     final image = (await codec.getNextFrame()).image;
     codec.dispose();
-    _photo?.dispose();
-    _photo = image;
-    ready = true;
-    resetPhoto();
+    return image;
   }
 
   /// A plain background for texts only.
@@ -291,6 +357,7 @@ class PictureComposer extends ChangeNotifier {
         )
         ..restore();
     }
+    _paintInset(canvas, size);
     for (final t in texts) {
       paintText(canvas, size, t.source, t.text);
     }
@@ -376,6 +443,17 @@ class PictureComposer extends ChangeNotifier {
     int height,
     List<ResolvedText> texts,
   ) async {
+    final image = await renderImage(width, height, texts);
+    final pixels = await image.toByteData();
+    image.dispose();
+    return PictureData(width, height, pixels!.buffer.asUint8List());
+  }
+
+  Future<ui.Image> renderImage(
+    int width,
+    int height,
+    List<ResolvedText> texts,
+  ) async {
     final recorder = ui.PictureRecorder();
     paint(
       ui.Canvas(recorder),
@@ -384,10 +462,8 @@ class PictureComposer extends ChangeNotifier {
     );
     final picture = recorder.endRecording();
     final image = await picture.toImage(width, height);
-    final pixels = await image.toByteData();
     picture.dispose();
-    image.dispose();
-    return PictureData(width, height, pixels!.buffer.asUint8List());
+    return image;
   }
 
   List<PictureLayout> _loadLayouts() {
@@ -451,6 +527,7 @@ class PictureComposer extends ChangeNotifier {
   @override
   void dispose() {
     _photo?.dispose();
+    _inset?.dispose();
     super.dispose();
   }
 }

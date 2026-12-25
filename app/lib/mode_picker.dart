@@ -3,7 +3,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import 'controller.dart';
 import 'engine.dart';
+import 'file_modes.dart';
 
 /// What a mode carries.
 enum ModeKind {
@@ -31,12 +33,16 @@ class ModePicker extends StatefulWidget {
     required this.modes,
     required this.current,
     this.label,
+    this.controller,
   });
   final List<Mode> modes;
   final int current;
 
   /// The text for a mode, if not its name.
   final String Function(Mode)? label;
+
+  /// Shows the settings of RTTY custom with the modes, if not null.
+  final Controller? controller;
 
   @override
   State<ModePicker> createState() => _ModePickerState();
@@ -120,7 +126,65 @@ class _ModePickerState extends State<ModePicker> {
               ),
           ],
         ),
+        if (widget.controller case final controller?
+            when group.value.any((m) => m.name == customRtty))
+          _RttySettings(controller),
       ],
     );
   }
+}
+
+/// What [customRtty] uses.
+class _RttySettings extends StatelessWidget {
+  const _RttySettings(this.controller);
+  final Controller controller;
+
+  Widget _choice(String title, String option, List<String> labels) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    trailing: DropdownButton<int>(
+      key: Key(option),
+      value: controller.options[option]!.toInt(),
+      items: [
+        for (final (i, label) in labels.indexed)
+          DropdownMenuItem(value: i, child: Text(label)),
+      ],
+      onChanged: (v) => controller.setOption(option, v!.toDouble()),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Text(
+          'Settings of $customRtty',
+          style: TextStyle(color: Theme.of(context).colorScheme.primary),
+        ),
+        _choice('Speed', 'rtty_baud', [
+          for (final baud in rttyBauds) '$baud baud',
+        ]),
+        _choice('Shift', 'rtty_shift', const [
+          '23 Hz',
+          '85 Hz',
+          '160 Hz',
+          '170 Hz',
+          '182 Hz',
+          '200 Hz',
+          '240 Hz',
+          '350 Hz',
+          '425 Hz',
+          '850 Hz',
+        ]),
+        _choice('Characters', 'rtty_bits', const [
+          '5 bits (Baudot)',
+          '7 bits (ASCII)',
+          '8 bits (ASCII)',
+        ]),
+      ],
+    ),
+  );
 }

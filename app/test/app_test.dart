@@ -19,12 +19,15 @@ import 'package:signalquest/weather.dart';
 import 'package:signalquest/weather_sheet.dart';
 import 'package:signalquest/positioning.dart';
 import 'package:signalquest/mode_picker.dart';
+import 'package:signalquest/rig.dart';
 import 'package:signalquest/locator.dart';
 import 'package:signalquest/files_page.dart';
 import 'package:signalquest/look.dart';
 import 'package:signalquest/macros.dart';
 import 'package:signalquest/main.dart';
 import 'package:signalquest/picture_composer.dart';
+import 'package:signalquest/radiogram_page.dart';
+import 'package:signalquest/picture_gallery.dart';
 import 'package:signalquest/picture_store.dart';
 import 'package:signalquest/picture_view.dart';
 import 'package:signalquest/waterfall.dart';
@@ -36,6 +39,42 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// A radio that is always connected, but slow to switch.
+class FakeRig extends Rig {
+  FakeRig(super.prefs, this.calls) {
+    enabled = connected = true;
+    host = 'shack';
+    frequency = 14070000;
+    mode = 'PKTUSB';
+  }
+  final List<String> calls;
+  String? failure;
+
+  @override
+  void start() {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<String?> setPtt({required bool on}) async {
+    calls.add('ptt $on');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return failure;
+  }
+
+  @override
+  Future<String?> setFrequency(int hz) async {
+    calls.add('rig $hz');
+    frequency = hz;
+    notifyListeners();
+    return null;
+  }
+
+  void lose() {
+    connected = false;
+    notifyListeners();
+  }
+}
 
 class FakeEngine implements Engine {
   final calls = <String>[];
@@ -278,6 +317,7 @@ void main() {
     WidgetTester tester, {
     Map<String, Object> prefs = const {'setup_skipped': true},
     bool microphone = true,
+    Rig Function(SharedPreferences prefs)? rig,
   }) async {
     tester.view.physicalSize = const Size(1220, 2712);
     tester.view.devicePixelRatio = 2.8;
@@ -298,6 +338,7 @@ void main() {
       positioning: positioning = FakePositioning(),
       weather: weather = FakeWeather(),
       stormService: storms = FakeStorms(),
+      rig: rig?.call(await SharedPreferences.getInstance()),
     );
     await tester.pumpWidget(SignalQuestApp(controller: controller));
     await tester.pump(const Duration(milliseconds: 100));
@@ -1564,6 +1605,111 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a received picture is answered in a corner', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await tester.pump(const Duration(milliseconds: 100));
+    platform.photo = await png(tester, 320, 256);
+    await tester.runAsync(
+      () => controller.pictures.add(
+        PictureData(320, 256, Uint8List(320 * 256 * 4)),
+        sent: false,
+        mode: 'SSTV',
+        call: 'Q1TEST',
+      ),
+    );
+    final record = controller.pictures.list(sent: false).single;
+    record.file.writeAsBytesSync(platform.photo!);
+    await tester.tap(find.byKey(const Key('pictures_tab')));
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PicturesPage),
+        matching: find.byType(Image),
+      ),
+    );
+    await settle(tester);
+    await tester.runAsync(() async {
+      await tester.tap(
+        find.byTooltip('Answer with this picture in the corner'),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    // Back on the radio, ready to choose the picture around it.
+    expect(controller.tab.value, 0);
+    expect(controller.qso['CALL'], 'Q1TEST');
+    expect(find.textContaining('will be in its corner'), findsOne);
+    final composer = controller.composer;
+    expect(composer.inset, isNotNull);
+
+    await tester.tap(find.byTooltip('Plain background'));
+    await settle(tester);
+    final canvas = tester.getRect(find.byKey(const Key('canvas')));
+    Rect inset() => composer.insetRect(canvas.size)!;
+    await tester.tapAt(canvas.topLeft + inset().center);
+    await tester.pump();
+    for (final (corner, x, y) in const [
+      ('Top left', 0.0, 0.0),
+      ('Top right', 1.0, 0.0),
+      ('Bottom left', 0.0, 1.0),
+      ('Bottom right', 1.0, 1.0),
+    ]) {
+      await tester.tap(find.byTooltip(corner));
+      await tester.pump();
+      expect(composer.insetCentre, Offset(x, y));
+    }
+    await tester.dragFrom(
+      canvas.topLeft + inset().center,
+      Offset(-canvas.width, 0),
+    );
+    await tester.pump();
+    expect(inset().left, lessThan(canvas.width * 0.05));
+    expect(inset().bottom, greaterThan(canvas.height * 0.9));
+
+    // It is sent there, and nothing else is covered.
+    composer
+      ..background = 0xffff0000
+      ..insetWidth = 0.3;
+    final sent = (await tester.runAsync(
+      () => composer.render(320, 256, const []),
+    ))!;
+    List<int> pixel(int x, int y) =>
+        sent.rgba.sublist((y * 320 + x) * 4, (y * 320 + x) * 4 + 3);
+    expect(pixel(50, 210), [0x20, 0x40, 0xc0]);
+    expect(pixel(270, 210), [255, 0, 0]);
+    expect(pixel(50, 40), [255, 0, 0]);
+
+    // A photo chosen later keeps it.
+    await tester.runAsync(() => composer.load(platform.photo!));
+    expect(composer.inset, isNotNull);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Remove the received picture'));
+    await tester.pump();
+    expect(composer.inset, isNull);
+    await finish(tester);
+  });
+
+  testWidgets('a composed picture goes into a radiogram', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 10);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('radiogram')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('compose')));
+    await settle(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    final part = controller.radiogram.whereType<RadiogramPicture>().single;
+    expect(part.image.width, 640);
+    await finish(tester);
+  });
+
   testWidgets('a photo is turned, coloured and never leaves a gap', (
     tester,
   ) async {
@@ -1791,6 +1937,169 @@ void main() {
     expect(find.text('Classic by Youssef Touil, from SDR++'), findsOne);
     expect(engine.palette.take(3), [0, 0, 0x20]);
     expect(controller.prefs.getString('waterfall_colors'), 'classic');
+    await finish(tester);
+  });
+
+  group('with a radio', () {
+    late FakeRig rig;
+    const receiving = StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 1,
+      bandwidth: 31,
+      inputOk: true,
+    );
+    const sending = StatusSnapshot(
+      state: EngineState.transmitting,
+      mode: 1,
+      bandwidth: 31,
+      inputOk: true,
+      outputOk: true,
+    );
+    Future<void> begin(WidgetTester tester) async {
+      await launch(tester, rig: (p) => rig = FakeRig(p, engine.calls));
+      engine.calls.clear();
+    }
+
+    List<String> calls() => [
+      for (final c in engine.calls)
+        if (RegExp('^(ptt|tx|rx|tune|rig)').hasMatch(c)) c,
+    ];
+
+    testWidgets('it transmits before the sound and until its end', (
+      tester,
+    ) async {
+      await begin(tester);
+      controller.transmit('test');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(calls(), ['ptt true']);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(calls(), ['ptt true', 'tx test']);
+      engine.next = sending;
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls(), ['ptt true', 'tx test']);
+      engine.next = receiving;
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(calls(), ['ptt true', 'tx test', 'ptt false']);
+      await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+
+    testWidgets('Stop while it switches sends nothing', (tester) async {
+      await begin(tester);
+      controller.sendTone();
+      await tester.pump(const Duration(milliseconds: 100));
+      controller.stopTransmitting();
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls(), ['ptt true', 'rx true', 'ptt false']);
+      await finish(tester);
+    });
+
+    testWidgets('nothing is sent if it does not switch', (tester) async {
+      await begin(tester);
+      rig.failure = 'The radio refused';
+      controller.transmit('test');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(calls(), ['ptt true', 'ptt false']);
+      expect(find.text('Not sent. The radio refused'), findsOne);
+      await finish(tester);
+    });
+
+    testWidgets('it does not stay on if the sound does not start', (
+      tester,
+    ) async {
+      await begin(tester);
+      controller.transmit('test');
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(calls(), ['ptt true', 'tx test', 'ptt false']);
+      await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+
+    testWidgets('losing it ends the transmission', (tester) async {
+      await begin(tester);
+      controller.transmit('test');
+      await tester.pump(const Duration(milliseconds: 400));
+      engine.next = sending;
+      await tester.pump(const Duration(milliseconds: 100));
+      rig.lose();
+      expect(calls(), ['ptt true', 'tx test', 'rx true']);
+      await finish(tester);
+    });
+
+    testWidgets('its frequency is shown, changed and logged', (tester) async {
+      await begin(tester);
+      expect(find.text('14.07 MHz  PKTUSB'), findsOne);
+      await tester.tap(find.byKey(const Key('rig')));
+      await settle(tester);
+      await tester.enterText(find.byKey(const Key('rig_frequency')), '7,0405');
+      await tester.tap(find.byKey(const Key('rig_set')));
+      await settle(tester);
+      expect(calls(), ['rig 7040500']);
+      expect(controller.qso['FREQ'], '7.0405');
+      controller.clearQso();
+      expect(controller.qso['FREQ'], '7.0405');
+      await finish(tester);
+    });
+  });
+
+  testWidgets('pictures have a tab of their own', (tester) async {
+    await launch(tester);
+    expect(find.byKey(const Key('send')), findsOne);
+    await tester.tap(find.byKey(const Key('pictures_tab')));
+    await settle(tester);
+    expect(find.text('Received'), findsOne);
+    expect(find.text('Sent'), findsOne);
+    expect(find.byKey(const Key('send')), findsNothing);
+    // Back leads to the radio, not out of the app.
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byKey(const Key('send')), findsOne);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    for (var i = 0; i < 12; i++) {
+      expect(find.text('Received and sent pictures'), findsNothing);
+      expect(find.text('RTTY custom'), findsNothing);
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pump();
+    }
+    expect(find.textContaining('Based on fldigi'), findsOne);
+    await finish(tester);
+  });
+
+  testWidgets('RTTY custom is set up among the RTTY modes', (tester) async {
+    await launch(tester);
+    Widget picker(int current) => MaterialApp(
+      home: Scaffold(
+        body: ModePicker(
+          key: ValueKey(current),
+          modes: const [
+            Mode(1, 'BPSK-31', 'PSK'),
+            Mode(2, 'BPSK-63', 'PSK'),
+            Mode(3, 'RTTY-45', 'RTTY'),
+            Mode(11, 'RTTY custom', 'RTTY'),
+          ],
+          current: current,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpWidget(picker(1)); // opens the group PSK
+    await settle(tester);
+    expect(find.byKey(const Key('rtty_shift')), findsNothing);
+    await tester.pumpWidget(picker(3));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('rtty_shift')));
+    await settle(tester);
+    await tester.tap(find.text('850 Hz').last);
+    await settle(tester);
+    expect(controller.options['rtty_shift'], 9);
+    expect(engine.calls, contains('rtty_shift 9.0'));
+    expect(find.text('850 Hz'), findsOne);
     await finish(tester);
   });
 

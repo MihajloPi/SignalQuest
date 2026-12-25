@@ -1,6 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ascii.dart';
@@ -8,17 +9,25 @@ import 'contact_fields.dart';
 import 'controller.dart';
 import 'macros.dart';
 import 'picture_composer.dart';
+import 'picture_gallery.dart';
 import 'station.dart';
 
 /// Draws a composition, with a frame around the text at [selected].
 class CompositionPainter extends CustomPainter {
-  CompositionPainter(this.composer, this.texts, {this.selected})
-    : _revision = composer.revision,
-      _labels = [for (final t in texts) t.text].join('\u0000');
+  CompositionPainter(
+    this.composer,
+    this.texts, {
+    this.selected,
+    this.insetSelected = false,
+  }) : _revision = composer.revision,
+       _labels = [for (final t in texts) t.text].join('\u0000');
 
   final PictureComposer composer;
   final List<ResolvedText> texts;
   final int? selected;
+
+  /// Draws the frame around the small picture instead.
+  final bool insetSelected;
   final int _revision;
   final String _labels;
 
@@ -26,10 +35,18 @@ class CompositionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     composer.paint(canvas, size, texts);
     final index = selected;
-    if (index == null || index >= texts.length) return;
-    final t = texts[index];
+    final Rect? frame;
+    if (insetSelected) {
+      frame = composer.insetRect(size);
+    } else if (index != null && index < texts.length) {
+      final t = texts[index];
+      frame = PictureComposer.textRect(size, t.source, t.text);
+    } else {
+      frame = null;
+    }
+    if (frame == null) return;
     canvas.drawRect(
-      PictureComposer.textRect(size, t.source, t.text).inflate(4),
+      frame.inflate(4),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -41,6 +58,7 @@ class CompositionPainter extends CustomPainter {
   bool shouldRepaint(CompositionPainter old) =>
       old._revision != _revision ||
       old._labels != _labels ||
+      old.insetSelected != insetSelected ||
       old.selected != selected;
 }
 
@@ -71,6 +89,11 @@ class _PictureEditorState extends State<PictureEditor> {
 
   int? _selected;
 
+  /// The small picture is selected instead of a text.
+  bool _insetSelected = false;
+  Offset _startInset = Offset.zero;
+  double _startInsetWidth = 0;
+
   /// The text or the photo at the start of a gesture.
   PictureText? _startText;
   double _startZoom = 1;
@@ -96,8 +119,23 @@ class _PictureEditorState extends State<PictureEditor> {
     return null;
   }
 
+  void _select(Offset point, Size size) => setState(() {
+    _selected = _textAt(point, size);
+    _insetSelected =
+        _selected == null &&
+        (composer.insetRect(size)?.contains(point) ?? false);
+  });
+
   void _start(ScaleStartDetails d, Size size) {
-    setState(() => _selected = _textAt(d.localFocalPoint, size));
+    _select(d.localFocalPoint, size);
+    if (composer.insetRect(size) case final rect? when _insetSelected) {
+      // It may have been moved inside the picture.
+      _startInset = Offset(
+        rect.center.dx / size.width,
+        rect.center.dy / size.height,
+      );
+      _startInsetWidth = rect.width / size.width;
+    }
     final index = _selected;
     _startText = index == null ? null : composer.texts[index];
     _startZoom = composer.zoom;
@@ -110,6 +148,21 @@ class _PictureEditorState extends State<PictureEditor> {
       d.focalPointDelta.dx / size.width,
       d.focalPointDelta.dy / size.height,
     );
+    if (_insetSelected) {
+      composer.update(() {
+        final centre = _startInset + _moved;
+        composer
+          ..insetCentre = Offset(
+            centre.dx.clamp(0.0, 1.0),
+            centre.dy.clamp(0.0, 1.0),
+          )
+          ..insetWidth = (_startInsetWidth * d.scale).clamp(
+            PictureComposer.minInset,
+            PictureComposer.maxInset,
+          );
+      });
+      return;
+    }
     final text = _startText, index = _selected;
     if (text == null || index == null) {
       composer.place(_startZoom * d.scale, _startPan + _moved, size);
@@ -156,7 +209,36 @@ class _PictureEditorState extends State<PictureEditor> {
     final wanted = text.isEmpty ? await _askText('') : text;
     if (wanted == null || !mounted) return;
     composer.addText(PictureText(wanted));
-    setState(() => _selected = composer.texts.length - 1);
+    setState(() {
+      _selected = composer.texts.length - 1;
+      _insetSelected = false;
+    });
+  }
+
+  static void _tell(String text) => messengerKey.currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _choosePhoto() async {
+    try {
+      final bytes = await c.platform.pickPicture();
+      if (bytes != null) await composer.load(bytes);
+    } on PlatformException catch (e) {
+      _tell(e.message ?? 'This picture cannot be read');
+    } on Exception {
+      _tell('This picture cannot be read');
+    }
+  }
+
+  Future<void> _addInset() async {
+    final record = await chooseReceivedPicture(context, c);
+    if (record == null || !mounted) return;
+    if (await useAsInset(c, record) && mounted) {
+      setState(() {
+        _selected = null;
+        _insetSelected = true;
+      });
+    }
   }
 
   Future<String?> _askText(String text) => Navigator.of(context).push(
@@ -183,7 +265,7 @@ class _PictureEditorState extends State<PictureEditor> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(context, true),
               child: const Text('Done'),
             ),
           ),
@@ -195,6 +277,7 @@ class _PictureEditorState extends State<PictureEditor> {
           builder: (context, _) {
             // A layout can have fewer texts.
             if ((_selected ?? 0) >= composer.texts.length) _selected = null;
+            if (composer.inset == null) _insetSelected = false;
             return Column(
               children: [
                 ConstrainedBox(
@@ -209,10 +292,7 @@ class _PictureEditorState extends State<PictureEditor> {
                     child: LayoutBuilder(
                       builder: (_, box) => GestureDetector(
                         key: const Key('canvas'),
-                        onTapUp: (d) => setState(
-                          () =>
-                              _selected = _textAt(d.localPosition, box.biggest),
-                        ),
+                        onTapUp: (d) => _select(d.localPosition, box.biggest),
                         onScaleStart: (d) => _start(d, box.biggest),
                         onScaleUpdate: (d) => _update(d, box.biggest),
                         child: CustomPaint(
@@ -221,6 +301,7 @@ class _PictureEditorState extends State<PictureEditor> {
                             composer,
                             _texts(),
                             selected: _selected,
+                            insetSelected: _insetSelected,
                           ),
                         ),
                       ),
@@ -236,6 +317,8 @@ class _PictureEditorState extends State<PictureEditor> {
                       _tools(),
                       if (_selected case final index?)
                         ..._textTools(index)
+                      else if (_insetSelected)
+                        ..._insetTools()
                       else if (composer.photo != null)
                         ..._photoTools()
                       else
@@ -271,6 +354,17 @@ class _PictureEditorState extends State<PictureEditor> {
         icon: const Icon(Icons.dashboard_customize_outlined),
         label: const Text('Layouts'),
       ),
+      FilledButton.tonalIcon(
+        onPressed: _choosePhoto,
+        icon: const Icon(Icons.photo_library_outlined),
+        label: const Text('Photo'),
+      ),
+      FilledButton.tonalIcon(
+        key: const Key('inset'),
+        onPressed: _addInset,
+        icon: const Icon(Icons.picture_in_picture_alt),
+        label: const Text('Received picture'),
+      ),
       if (composer.photo != null) ...[
         IconButton(
           tooltip: 'Turn',
@@ -296,6 +390,50 @@ class _PictureEditorState extends State<PictureEditor> {
       ],
     ],
   );
+
+  static const _corners = [
+    ('Top left', Offset.zero, Icons.north_west),
+    ('Top right', Offset(1, 0), Icons.north_east),
+    ('Bottom left', Offset(0, 1), Icons.south_west),
+    ('Bottom right', Offset(1, 1), Icons.south_east),
+  ];
+
+  List<Widget> _insetTools() => [
+    Row(
+      children: [
+        const SizedBox(width: 84, child: Text('Corner')),
+        for (final (label, corner, icon) in _corners)
+          IconButton(
+            tooltip: label,
+            isSelected: composer.insetCentre == corner,
+            onPressed: () =>
+                composer.update(() => composer.insetCentre = corner),
+            icon: Icon(icon),
+          ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Remove the received picture',
+          onPressed: composer.removeInset,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
+    ),
+    Row(
+      children: [
+        const SizedBox(width: 84, child: Text('Size')),
+        Expanded(
+          child: Slider(
+            key: const Key('inset size'),
+            value: composer.insetWidth,
+            min: PictureComposer.minInset,
+            max: PictureComposer.maxInset,
+            onChanged: (v) => composer.update(() => composer.insetWidth = v),
+          ),
+        ),
+      ],
+    ),
+    const Text('You can also move it with one finger and zoom it with two.'),
+  ];
 
   List<Widget> _photoTools() => [
     const Padding(

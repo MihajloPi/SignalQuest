@@ -18,6 +18,7 @@ import 'mode_picker.dart';
 import 'picture_gallery.dart';
 import 'picture_view.dart';
 import 'radiogram_page.dart';
+import 'rig_view.dart';
 import 'settings.dart';
 import 'waterfall.dart';
 import 'weather_sheet.dart';
@@ -170,13 +171,63 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => ModePicker(modes: c.engine.modes, current: c.status.mode),
+      builder: (_) => ModePicker(
+        modes: c.engine.modes,
+        current: c.status.mode,
+        controller: c,
+      ),
     );
     if (m != null) c.chooseMode(m.id);
   }
 
+  void _showTab(int tab) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    c.tab.value = tab;
+  }
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: c.tab,
+    builder: (_, tab, _) => _tabs(tab),
+  );
+
+  Widget _tabs(int tab) => PopScope(
+    // Back leads from the pictures to the radio first.
+    canPop: tab == 0,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _showTab(0);
+    },
+    child: Scaffold(
+      body: IndexedStack(
+        index: tab,
+        sizing: StackFit.expand,
+        children: [
+          _radio(),
+          PicturesPage(controller: c),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 56,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        selectedIndex: tab,
+        onDestinationSelected: _showTab,
+        destinations: const [
+          NavigationDestination(
+            key: Key('radio_tab'),
+            icon: Icon(Icons.cell_tower),
+            label: 'Radio',
+          ),
+          NavigationDestination(
+            key: Key('pictures_tab'),
+            icon: Icon(Icons.photo_library_outlined),
+            label: 'Pictures',
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _radio() => ListenableBuilder(
     listenable: c,
     builder: (context, _) => LookBackground(
       child: Scaffold(
@@ -234,6 +285,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
               _Meters(controller: c),
               if (_warning case final w?) _warningBar(w),
+              RigBar(rig: c.rig),
               StormBar(controller: c),
               if (_fileStatus case (final text, final progress)?)
                 _fileBar(text, progress),
@@ -377,6 +429,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return 'No audio input';
     }
     if (c.transmitting && !c.status.outputOk) return 'No audio output';
+    if (c.rigError.isNotEmpty) return c.rigError;
     return null;
   }
 
@@ -449,17 +502,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           : () => _open(RadiogramPage(controller: c)),
                     ),
                   ),
-                if (c.autoMode ||
-                    c.mode != null && ModeKind.of(c.mode!) == ModeKind.mixed)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ActionChip(
-                      key: const Key('pictures'),
-                      avatar: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Pictures'),
-                      onPressed: () => _open(PicturesPage(controller: c)),
-                    ),
-                  ),
                 for (final (i, m) in c.macros.indexed)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
@@ -473,7 +515,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                 ActionChip(
                   label: const Text('Tune'),
-                  onPressed: c.transmitting ? null : c.engine.tune,
+                  onPressed: c.transmitting ? null : c.sendTone,
                 ),
               ],
             ),

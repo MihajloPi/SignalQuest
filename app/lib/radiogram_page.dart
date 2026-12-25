@@ -12,6 +12,9 @@ import 'controller.dart';
 import 'engine.dart';
 import 'file_modes.dart';
 import 'files_page.dart' show describeDuration;
+import 'macros.dart';
+import 'picture_composer.dart';
+import 'picture_editor.dart';
 
 /// The MFSK modes that carry pictures between the text.
 const radiogramModes = {'MFSK-16', 'MFSK-32', 'MFSK-64', 'MFSK-128'};
@@ -120,6 +123,34 @@ class _RadiogramPageState extends State<RadiogramPage> {
             ? e.message!
             : 'This picture cannot be read',
       );
+    }
+  }
+
+  /// Adds a picture with texts, or with a received picture in the corner.
+  Future<void> _compose() async {
+    final composer = c.composer;
+    if (!composer.ready) composer.useBackground(composer.background);
+    final done = await Navigator.of(context).push(
+      MaterialPageRoute<bool>(builder: (_) => PictureEditor(controller: c)),
+    );
+    if (done != true || !mounted) return;
+    final texts = PictureComposer.resolve(c, composer.texts);
+    if (texts.any((t) => t.missing == Missing.theirCall)) {
+      _show("Enter the other station's callsign, or choose another layout");
+      return;
+    }
+    // The shape that the editor has shown.
+    final size =
+        c.engine.pictureSize(c.status.mode) ?? (width: 320, height: 240);
+    final image = await composer.renderImage(
+      size.width * 2,
+      size.height * 2,
+      texts,
+    );
+    if (mounted) {
+      setState(() => _parts.add(RadiogramPicture(image)));
+    } else {
+      image.dispose();
     }
   }
 
@@ -266,6 +297,12 @@ class _RadiogramPageState extends State<RadiogramPage> {
                   tooltip: 'Take a photo',
                   onPressed: () => _addPicture(c.platform.takePicture()),
                   icon: const Icon(Icons.photo_camera_outlined),
+                ),
+                IconButton(
+                  key: const Key('compose'),
+                  tooltip: 'Compose a picture with texts',
+                  onPressed: _compose,
+                  icon: const Icon(Icons.picture_in_picture_alt),
                 ),
                 Expanded(
                   child: Text(

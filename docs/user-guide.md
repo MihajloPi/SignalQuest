@@ -60,7 +60,9 @@ the one of SignalQuest. The default is Classic by Youssef Touil. A change also r
 The mode menu has four parts: **Text**, **Images**, **Mixed** (text and pictures)
 and **Other** (measuring). [modes.md](modes.md) describes them.
 
-SignalQuest sends an RSID before most modes. Programs such as fldigi use it to
+The speed, shift and characters of **RTTY custom** are under **RTTY** in this menu.
+
+SignalQuest sends an RSID before most modes, but never before CW. Programs such as fldigi use it to
 switch to your mode and frequency by themselves. SignalQuest also reacts to an
 RSID it hears. Both can be turned off in Settings.
 
@@ -122,11 +124,36 @@ Choose an SSTV or KG-STV mode. The screen has an **RX** and a **TX** side.
    or any text of your own. Drag texts to move them.
 3. **Layouts** puts a set of texts on the picture at once. Save your own set as a
    layout to use it again with the next station.
-4. **Send**. In SSTV a line moves over the picture and shows the progress.
+4. To answer a picture you received, open it and tap the reply arrow: it goes small into
+   a corner of the picture you send, and its sender's callsign is filled in.
+   **Received picture** in the editor does the same. Tap the small picture to
+   choose another corner or size, or drag it.
+5. **Send**. In SSTV a line moves over the picture and shows the progress.
 
-Received and sent pictures are saved in the app (**Pictures**) and in the phone's
+Received and sent pictures are saved in the app (the **Pictures** tab at the bottom) and in the phone's
 gallery, in `Pictures/SignalQuest`. Deleting one in the app keeps the copy in the
 gallery.
+
+## Controlling the radio
+
+SignalQuest can show and change the frequency and mode of your radio, and switch
+it to transmit, through **rigctld** of [Hamlib](https://hamlib.github.io).
+
+1. Connect the radio to a computer, such as a Raspberry Pi, and start rigctld
+   there, for example `rigctld -m 3073 -r /dev/ttyUSB0 -s 19200` (Icom IC-7300;
+   `rigctl -l` lists the numbers of all radios).
+2. The phone must be in the same network. Turn on **Settings > Radio > Control the
+   radio** and enter the address of the computer. The port is usually 4532.
+3. The frequency appears under the waterfall. Tap it to change it. New contacts
+   in the logbook get this frequency.
+
+The radio transmits before the sound starts and receives again after it ends. If
+the connection breaks, sending stops, but the radio cannot be told to: set the
+time-out timer in the radio. SignalQuest ends the transmission when it is
+connected again. Turn off **Switch to transmit** if you use VOX.
+
+rigctld carries no sound; that still goes through a cable. It also has no
+password, so never make its port reachable from the internet.
 
 ## Radiograms
 

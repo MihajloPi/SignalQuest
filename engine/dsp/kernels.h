@@ -5,11 +5,52 @@
 #ifndef SIGNALQUEST_DSP_KERNELS_H_
 #define SIGNALQUEST_DSP_KERNELS_H_
 
+#include <cstddef>
+#include <cstdlib>
+#include <new>
+#include <vector>
+
 #ifdef SIGNALQUEST_VOLK
 #include <volk/volk.h>
 #endif
 
 namespace dsp {
+
+/// Memory at addresses that suit the kernels.
+template <class T>
+struct Allocator {
+  typedef T value_type;
+  Allocator() = default;
+  template <class U>
+  Allocator(const Allocator<U> &) {}
+
+  T *allocate(std::size_t count) {
+#ifdef SIGNALQUEST_VOLK
+    void *memory = volk_malloc(count * sizeof(T), volk_get_alignment());
+#else
+    void *memory = std::malloc(count * sizeof(T));
+#endif
+    if (!memory) throw std::bad_alloc();
+    return static_cast<T *>(memory);
+  }
+  void deallocate(T *memory, std::size_t) {
+#ifdef SIGNALQUEST_VOLK
+    volk_free(memory);
+#else
+    std::free(memory);
+#endif
+  }
+  template <class U>
+  bool operator==(const Allocator<U> &) const {
+    return true;
+  }
+  template <class U>
+  bool operator!=(const Allocator<U> &) const {
+    return false;
+  }
+};
+
+typedef std::vector<double, Allocator<double>> Buffer;
 
 /// The plain version, which the tests compare with.
 inline double DotProductScalar(const double *a, const double *b,

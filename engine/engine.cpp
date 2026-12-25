@@ -587,7 +587,9 @@ static void TransmitLoop() {
   active_modem->tx_init();
   ReportBandwidth();
 
+  // Morse code needs no announcement: people recognize it by ear.
   const bool rsid = progdefaults.TransmitRSid &&
+                    active_modem->get_mode() != MODE_CW &&
                     ReedSolomon->assigned(active_modem->get_mode());
   for (int i = 0; rsid && i < rsid_repeats; i++) ReedSolomon->send(true);
   rsid_repeats = 1;

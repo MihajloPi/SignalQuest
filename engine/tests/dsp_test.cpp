@@ -10,6 +10,7 @@
 #include <random>
 #include <vector>
 
+#include "cw_afc.h"
 #include "dsp/decimating_fir.h"
 #include "dsp/kernels.h"
 
@@ -36,6 +37,63 @@ static std::vector<Sample> ScalarFir(const std::vector<float> &taps, int step,
   return out;
 }
 
+// Dots of 1/15 s, with noise.
+static std::vector<double> Morse(double hz, double level, double noise) {
+  std::mt19937 gen(2);
+  std::normal_distribution<double> dist(0, noise);
+  std::vector<double> out(8 * 8000);
+  double key = 0;
+  for (size_t i = 0; i < out.size(); i++) {
+    key += ((i / 533 % 2 ? 0 : level) - key) * 0.03;
+    out[i] = key * sin(2 * M_PI * hz * i / 8000) + dist(gen);
+  }
+  return out;
+}
+
+static double Tune(CwAfc *afc, const std::vector<double> &in, double hz) {
+  for (size_t i = 0; i + 512 <= in.size(); i += 512)
+    hz = afc->Add(&in[i], 512, hz, 8000, 40);
+  return hz;
+}
+
+// The strongest frequency near 1000 Hz, by the definition of the spectrum.
+static double ScalarPeak(const std::vector<double> &in) {
+  double best = 0, best_hz = 0;
+  for (double hz = 950; hz <= 1050; hz++) {
+    std::complex<double> sum = 0;
+    for (size_t i = 0; i < in.size(); i++)
+      sum += in[i] * std::polar(1.0, -2 * M_PI * hz * i / 8000);
+    if (std::norm(sum) > best) best = std::norm(sum), best_hz = hz;
+  }
+  return best_hz;
+}
+
+static void TestCwAfc() {
+  for (int offset = -45; offset <= 45; offset += 15) {
+    const std::vector<double> in = Morse(1000 + offset, 1, 1);
+    CwAfc afc;
+    const double found = Tune(&afc, in, 1000);
+    Check(fabs(found - ScalarPeak(in)) < 5, "CW frequency", offset, found);
+  }
+  {
+    CwAfc afc;
+    Check(Tune(&afc, Morse(1000, 0, 1), 1000) == 1000, "CW noise", 0, 0);
+  }
+  {
+    CwAfc afc;
+    afc.SetRange(12.5);  // zoomed: the other station is not meant
+    Check(Tune(&afc, Morse(1040, 1, 0.3), 1000) == 1000, "CW range", 0, 0);
+  }
+  {
+    // Stays with a station when another one appears that is a little stronger.
+    CwAfc afc;
+    std::vector<double> in = Morse(1000, 1, 0.3);
+    const std::vector<double> other = Morse(1040, 1.3, 0);
+    for (size_t i = in.size() / 2; i < in.size(); i++) in[i] += other[i];
+    Check(fabs(Tune(&afc, in, 1000) - 1000) < 5, "CW neighbour", 0, 0);
+  }
+}
+
 template <class F>
 static double Nanoseconds(int times, F f) {
   const auto start = std::chrono::steady_clock::now();
@@ -47,6 +105,7 @@ static double Nanoseconds(int times, F f) {
 }
 
 int main(int argc, char **) {
+  TestCwAfc();
   std::mt19937 gen(1);
   std::normal_distribution<double> dist(0, 1);
   std::vector<double> a(5000), b(5000), c(5000);

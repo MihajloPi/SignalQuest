@@ -55,6 +55,20 @@ measured on 25 December 2026.
   VOLK. DominoEX differs by rounding in the first characters: at 160 noise levels
   both versions received every phrase, and VOLK a few characters more.
 
+## Fine tuning in CW
+
+Since 1.0.3 the CW receiver looks for the signal near the tapped frequency
+(`cw_afc.h`). With the same phone and program, 60 s of signal and the median of
+three rounds in turns:
+
+| CW | 1.0.2 | With fine tuning |
+| --- | ---: | ---: |
+| Processor time, ms per second of signal | 6.7 | 7.4 |
+| Memory, MB | 16 | 18 |
+
+It received the same characters. The numbers are not those of the table above,
+which was measured with 20 s of signal.
+
 ## The whole app
 
 The app on the same phone, screen on, receiving MFSK-32 from the microphone. The
@@ -83,6 +97,7 @@ Reception with the screen off was not measured.
 
 - The filter of fldigi's modems (`C_FIR_filter`): `volk_64f_x2_dot_prod_64f`
 - The window of the waterfall: `volk_64f_x2_multiply_64f`
+- Finding the CW signal (`cw_afc.h`): `volk_64f_x2_dot_prod_64f`
 - `engine/dsp/decimating_fir.h`, a filter for complex samples that keeps one of
   every few: `volk_32fc_32f_dot_prod_32fc`. No mode uses it yet.
 
