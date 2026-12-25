@@ -7,3 +7,10 @@ World map: Natural Earth (https://www.naturalearthdata.com), public domain.
 
 Weather: provided by OpenWeather (https://openweathermap.org), when you have
 entered your own API key.
+
+Waterfall color maps: SDR++ (https://github.com/AlexandreRouma/SDRPlusPlus),
+Copyright Alexandre Rouma and contributors, GNU GPL version 3, unchanged:
+Classic by Youssef Touil; Classic Green by Paul (PD0SWL); Electric, Grey Scale
+and WebSDR by Ryzerth; GQRX by csete; Inferno, Magma, Plasma and Viridis by
+B.I.D.S.; Smoke, Temper Colors and Vivid by Yaroslav Andrianov; Turbo by
+Google AI.

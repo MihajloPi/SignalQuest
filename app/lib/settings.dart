@@ -8,11 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import 'ascii.dart';
 import 'controller.dart';
 import 'file_modes.dart';
+import 'look.dart';
 import 'macros.dart';
 import 'macros_page.dart';
 import 'picture_gallery.dart';
 import 'platform.dart';
 import 'station_form.dart';
+import 'waterfall_colors.dart';
 import 'weather_sheet.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -161,9 +163,38 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Settings')),
     body: ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c, c.look, c.waterfallColors]),
       builder: (context, _) => ListView(
         children: [
+          _heading('Appearance'),
+          ListTile(
+            title: const Text('Look'),
+            subtitle: c.look.value == AppLook.standard
+                ? const Text('Light or dark, as set in Android')
+                : null,
+            trailing: DropdownButton<AppLook>(
+              key: const Key('look'),
+              value: c.look.value,
+              items: [
+                for (final look in AppLook.values)
+                  DropdownMenuItem(value: look, child: Text(look.label)),
+              ],
+              onChanged: (look) => c.setLook(look!),
+            ),
+          ),
+          ListTile(
+            key: const Key('waterfall_colors'),
+            title: const Text('Waterfall colors'),
+            subtitle: Text(
+              [
+                c.waterfallColors.value.name,
+                if (c.waterfallColors.value.author != null)
+                  'by ${c.waterfallColors.value.credit}',
+              ].join(' '),
+            ),
+            trailing: WaterfallColorsPreview(c.waterfallColors.value),
+            onTap: () => chooseWaterfallColors(context, c),
+          ),
           _heading('Station'),
           StationForm(
             controller: c,
@@ -298,7 +329,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const ListTile(
             title: Text(
               'City names: GeoNames.org, CC BY 4.0. Map: Natural Earth. SSTV: MMSSTV by Makoto '
-              'Mori, JE3HHT. KG-STV: Open KG-STV.',
+              'Mori, JE3HHT. KG-STV: Open KG-STV. Waterfall colors: SDR++ by '
+              'Alexandre Rouma and the authors named with them.',
             ),
           ),
           const ListTile(

@@ -21,12 +21,14 @@ import 'package:signalquest/positioning.dart';
 import 'package:signalquest/mode_picker.dart';
 import 'package:signalquest/locator.dart';
 import 'package:signalquest/files_page.dart';
+import 'package:signalquest/look.dart';
 import 'package:signalquest/macros.dart';
 import 'package:signalquest/main.dart';
 import 'package:signalquest/picture_composer.dart';
 import 'package:signalquest/picture_store.dart';
 import 'package:signalquest/picture_view.dart';
 import 'package:signalquest/waterfall.dart';
+import 'package:signalquest/waterfall_colors.dart';
 import 'package:signalquest/platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +107,9 @@ class FakeEngine implements Engine {
 
   @override
   Uint8List waterfall() => Uint8List(waterfallWidth * waterfallHeight * 4);
+  Uint8List palette = Uint8List(0);
+  @override
+  void setWaterfallColors(Uint8List palette) => this.palette = palette;
   @override
   RasterColumns readRaster() => RasterColumns(0, Uint8List(0));
   @override
@@ -1685,4 +1690,81 @@ void main() {
       await finish(tester);
     });
   }
+
+  for (final look in AppLook.values) {
+    for (final size in const [Size(1080, 1920), Size(1800, 2880)]) {
+      testWidgets('look ${look.name} fits ${size.width.round()}', (
+        tester,
+      ) async {
+        await launch(tester, prefs: {'setup_skipped': true, 'look': look.name});
+        tester.view.physicalSize = size;
+        for (final mode in [1, 6, 7, 8, 4, 5]) {
+          engine.next = StatusSnapshot(
+            state: EngineState.receiving,
+            mode: mode,
+            bandwidth: 31,
+            inputOk: true,
+            peak: 0.3,
+            metric: 60,
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(tester.takeException(), isNull, reason: 'mode $mode');
+        }
+        expect(LookStyle.of(tester.element(find.byType(AppBar))), look);
+        await finish(tester);
+      });
+    }
+  }
+
+  test('the color maps of SDR++ are read', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final id in WaterfallColors.files) {
+      final map = await WaterfallColors.load(id);
+      expect(map.name, isNotEmpty);
+      expect(map.author, isNotEmpty);
+      final bytes = map.palette;
+      final first = map.colors.first, last = map.colors.last;
+      expect(bytes.length, 768);
+      expect(bytes.take(3), [first.r, first.g, first.b].map((v) => 255 * v));
+      expect(bytes.skip(765), [last.r, last.g, last.b].map((v) => 255 * v));
+    }
+    expect(WaterfallColors.standard.palette.take(3), [0, 0, 24]);
+  });
+
+  testWidgets('waterfall colors are chosen with their author', (tester) async {
+    await launch(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('waterfall_colors')));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Classic'));
+    await tester.pumpAndSettle();
+    // The sheet was opened outside of the time of the test.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('Classic by Youssef Touil, from SDR++'), findsOne);
+    expect(engine.palette.take(3), [0, 0, 0x20]);
+    expect(controller.prefs.getString('waterfall_colors'), 'classic');
+    await finish(tester);
+  });
+
+  testWidgets('the look is chosen in the settings and kept', (tester) async {
+    await launch(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('look')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Terminal').last);
+    await tester.pumpAndSettle();
+    expect(
+      LookStyle.of(tester.element(find.text('Appearance'))),
+      AppLook.terminal,
+    );
+    expect(controller.prefs.getString('look'), 'terminal');
+    await finish(tester);
+  });
 }

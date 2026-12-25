@@ -12,6 +12,7 @@ import 'engine.dart';
 import 'home.dart';
 import 'licenses.dart';
 import 'logbook.dart';
+import 'look.dart';
 import 'platform.dart';
 import 'station_form.dart';
 // Android starts stormCheck() in it; without the import it would be left out.
@@ -36,14 +37,20 @@ class SignalQuestApp extends StatelessWidget {
   final Controller controller;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller.look,
+    builder: (context, look, _) => _app(look),
+  );
+
+  Widget _app(AppLook look) => MaterialApp(
     title: 'SignalQuest',
     scaffoldMessengerKey: messengerKey,
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: Colors.teal),
-    darkTheme: ThemeData(
-      colorSchemeSeed: Colors.teal,
-      brightness: Brightness.dark,
+    theme: look.theme(Brightness.light),
+    darkTheme: look.theme(Brightness.dark),
+    builder: (context, child) => AnnotatedRegion(
+      value: navigationBarStyle(Theme.of(context)),
+      child: child!,
     ),
     home: ListenableBuilder(
       listenable: controller,

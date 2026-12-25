@@ -5,6 +5,7 @@
 First version of SignalQuest, based on the modems of fldigi 4.2.13.
 
 - Text, picture, mixed and measuring modes of fldigi on Android
+- Four looks, and the waterfall color maps of SDR++
 - SSTV (from MMSSTV) and KG-STV (from Open KG-STV)
 - Automatic recognition of modes, and reception in the background
 - Picture editor with layouts; pictures inside the received text

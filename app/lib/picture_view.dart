@@ -145,7 +145,8 @@ class _PictureModeViewState extends State<PictureModeView> {
               ),
             if (sent && c.mode?.group == 'SSTV')
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                // The labels stand on the upper edge of the fields.
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: ContactFields(controller: c),
               ),
             if (sent) _transmitBar() else if (c.transmitting) _stopButton(),

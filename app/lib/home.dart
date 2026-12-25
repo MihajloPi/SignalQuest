@@ -10,6 +10,7 @@ import 'controller.dart';
 import 'engine.dart';
 import 'files_page.dart';
 import 'logbook_page.dart';
+import 'look.dart';
 import 'macros.dart';
 import 'macros_page.dart';
 import 'map_page.dart';
@@ -177,59 +178,67 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        title: TextButton.icon(
-          key: const Key('mode'),
-          onPressed: _pickMode,
-          icon: const Icon(Icons.arrow_drop_down),
-          iconAlignment: IconAlignment.end,
-          label: Text(
-            c.waiting ? 'Auto' : c.mode?.name ?? '…',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        actions: [
-          Text('${c.status.frequency.round()} Hz'),
-          IconButton(
-            tooltip: 'Files',
-            onPressed: () => _open(FilesPage(controller: c)),
-            icon: const Icon(Icons.attach_file),
-          ),
-          IconButton(
-            tooltip: 'Logbook',
-            onPressed: () => _open(LogbookPage(controller: c)),
-            icon: const Icon(Icons.menu_book_outlined),
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => _open(SettingsPage(controller: c)),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            SizedBox(
-              height: MediaQuery.viewInsetsOf(context).bottom > 0 ? 70 : 150,
-              child: WaterfallView(controller: c),
+    builder: (context, _) => LookBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          // The icons of the status bar follow this color.
+          backgroundColor: LookStyle.of(context) == AppLook.standard
+              ? null
+              : Colors.transparent,
+          titleSpacing: 12,
+          title: TextButton.icon(
+            key: const Key('mode'),
+            onPressed: _pickMode,
+            icon: const Icon(Icons.arrow_drop_down),
+            iconAlignment: IconAlignment.end,
+            label: LookReadout(
+              c.waiting ? 'Auto' : c.mode?.name ?? '…',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            _Meters(controller: c),
-            if (_warning case final w?) _warningBar(w),
-            StormBar(controller: c),
-            if (_fileStatus case (final text, final progress)?)
-              _fileBar(text, progress),
-            Expanded(child: _content()),
-            if (c.mode?.group == 'CW') _cwBar(),
-            if ((c.mode?.canTransmit ?? true) && c.mode?.group != 'SSTV') ...[
-              _macroBar(),
-              _txBar(),
-            ],
+          ),
+          actions: [
+            LookReadout('${c.status.frequency.round()} Hz'),
+            IconButton(
+              tooltip: 'Files',
+              onPressed: () => _open(FilesPage(controller: c)),
+              icon: const Icon(Icons.attach_file),
+            ),
+            IconButton(
+              tooltip: 'Logbook',
+              onPressed: () => _open(LogbookPage(controller: c)),
+              icon: const Icon(Icons.menu_book_outlined),
+            ),
+            IconButton(
+              tooltip: 'Settings',
+              onPressed: () => _open(SettingsPage(controller: c)),
+              icon: const Icon(Icons.settings_outlined),
+            ),
           ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: MediaQuery.viewInsetsOf(context).bottom > 0 ? 70 : 150,
+                child: LookPanel(
+                  screen: true,
+                  child: WaterfallView(controller: c),
+                ),
+              ),
+              _Meters(controller: c),
+              if (_warning case final w?) _warningBar(w),
+              StormBar(controller: c),
+              if (_fileStatus case (final text, final progress)?)
+                _fileBar(text, progress),
+              Expanded(child: LookPanel(screen: true, child: _content())),
+              if (c.mode?.group == 'CW') _cwBar(),
+              if ((c.mode?.canTransmit ?? true) && c.mode?.group != 'SSTV') ...[
+                _macroBar(),
+                _txBar(),
+              ],
+            ],
+          ),
         ),
       ),
     ),
@@ -326,6 +335,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: FilledButton.tonalIcon(
               key: const Key('clear'),
               style: FilledButton.styleFrom(
+                // Unlike Send, which the looks color differently
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .secondaryContainer,
+                foregroundColor: Theme.of(context)
+                    .colorScheme
+                    .onSecondaryContainer,
+                side: BorderSide.none,
                 visualDensity: VisualDensity.compact,
               ),
               onPressed: _clear,
@@ -381,7 +398,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     child: Row(
       children: [
         SizedBox(
-          width: 104,
+          // The hint is wider in fixed-width letters.
+          width: LookStyle.of(context) == AppLook.terminal ? 144 : 104,
           child: TextField(
             controller: _call,
             textCapitalization: TextCapitalization.characters,
@@ -469,7 +487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 : () => c.setCwSpeed(wpm - 1),
             icon: const Icon(Icons.remove),
           ),
-          Text('Send ${wpm.round()} WPM'),
+          Flexible(child: Text('Send ${wpm.round()} WPM', maxLines: 1)),
           IconButton(
             tooltip: 'Faster',
             onPressed: wpm >= Controller.maxCwSpeed
@@ -554,12 +572,8 @@ class _Meters extends StatelessWidget {
     final s = controller.status;
     final small = Theme.of(context).textTheme.labelSmall;
     final squelch = controller.options['squelch_on'] != 0;
-    Widget bar(double v, Color colour) => Expanded(
-      child: LinearProgressIndicator(
-        value: v.clamp(0, 1),
-        minHeight: 6,
-        color: colour,
-      ),
+    Widget bar(double v, Color colour, {bool rising = false}) => Expanded(
+      child: LookMeter(value: v, color: colour, rising: rising),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -571,7 +585,7 @@ class _Meters extends StatelessWidget {
               bar(levelBar(s.peak), s.peak > 0.95 ? Colors.red : Colors.green),
               const SizedBox(width: 12),
               Text('Quality ', style: small),
-              bar(s.metric / 100, Colors.amber),
+              bar(s.metric / 100, Colors.amber, rising: true),
               const SizedBox(width: 8),
               FilterChip(
                 key: const Key('auto'),
@@ -685,7 +699,7 @@ class _LogView extends StatelessWidget {
                 color: switch (e.kind) {
                   TextKind.tx => scheme.error,
                   TextKind.control => scheme.tertiary,
-                  _ => scheme.onSurface,
+                  _ => receivedColor(context),
                 },
               ),
             ),

@@ -161,6 +161,9 @@ abstract class Engine {
   List<TextRun> readText();
   Uint8List waterfall();
 
+  /// Sets 256 colors of 3 bytes, from no signal to the strongest one.
+  void setWaterfallColors(Uint8List palette);
+
   /// New Feld Hell columns, each [RasterColumns.height] grey bytes.
   RasterColumns readRaster();
   Uint8List picture(int width, int height);
@@ -515,6 +518,19 @@ class NativeEngine implements Engine {
     required bool progressive,
     // It can take seconds.
   }) => Isolate.run(() => _makeJpeg(picture, maxBytes, progressive));
+
+  late final _setWaterfallColors = _lib
+      .lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('FdSetWaterfallColors');
+
+  @override
+  void setWaterfallColors(Uint8List palette) => using((a) {
+    final p = a<Uint8>(palette.length);
+    p.asTypedList(palette.length).setAll(0, palette);
+    _setWaterfallColors(p);
+  });
 
   @override
   Uint8List waterfall() {

@@ -42,6 +42,18 @@ From top to bottom:
   picture to open it. **Clear** empties the screen; saved pictures stay.
 - The other station's callsign and other details, macros, and the text to send.
 
+### Appearance
+
+**Settings > Appearance > Look** changes the whole app:
+
+- **Standard**: light or dark, as set in Android.
+- **Field radio**: metal panels, amber displays and segment meters.
+- **Terminal**: thin frames and fixed-width letters.
+- **Glass**: translucent panels on a dark gradient.
+
+**Waterfall colors** offers the color maps of SDR++, each with its author, besides
+the one of SignalQuest. A change also recolors what is already on the screen.
+
 ## Choosing a mode
 
 The mode menu has four parts: **Text**, **Images**, **Mixed** (text and pictures)

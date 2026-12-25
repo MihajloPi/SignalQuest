@@ -15,6 +15,7 @@ import 'engine.dart';
 import 'file_transfer.dart';
 import 'locator.dart';
 import 'logbook.dart';
+import 'look.dart';
 import 'macros.dart';
 import 'picture_composer.dart';
 import 'picture_store.dart';
@@ -24,6 +25,7 @@ import 'positioning.dart';
 import 'station.dart';
 import 'storm.dart';
 import 'storm_job.dart';
+import 'waterfall_colors.dart';
 import 'weather.dart';
 import 'world.dart';
 
@@ -176,6 +178,8 @@ class Controller extends ChangeNotifier {
     } else if (status.mode < 0 && autoMode) {
       engine.setMode(_waitingMode);
     }
+    engine.setWaterfallColors(waterfallColors.value.palette);
+    unawaited(_restoreWaterfallColors());
     options.forEach(engine.setOption);
     _applyReceivers();
     engine.setCallsign(station['mycall']!);
@@ -885,6 +889,30 @@ class Controller extends ChangeNotifier {
   Future<WorldOutline> world() => _world ??= rootBundle
       .loadString('assets/world.txt')
       .then(WorldOutline.parse);
+
+  late final look = ValueNotifier<AppLook>(
+    AppLook.values.asNameMap()[prefs.getString('look')] ?? AppLook.standard,
+  );
+
+  void setLook(AppLook value) {
+    look.value = value;
+    prefs.setString('look', value.name);
+  }
+
+  final waterfallColors = ValueNotifier(WaterfallColors.standard);
+
+  void setWaterfallColors(WaterfallColors colors) {
+    waterfallColors.value = colors;
+    engine.setWaterfallColors(colors.palette);
+    prefs.setString('waterfall_colors', colors.id);
+  }
+
+  Future<void> _restoreWaterfallColors() async {
+    final id = prefs.getString('waterfall_colors') ?? '';
+    if (id == waterfallColors.value.id) return;
+    waterfallColors.value = await WaterfallColors.load(id);
+    engine.setWaterfallColors(waterfallColors.value.palette);
+  }
 
   late QthStyle qthStyle =
       QthStyle.values.asNameMap()[prefs.getString('qth_style')] ??

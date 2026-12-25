@@ -40,9 +40,10 @@ struct Store : headless::Listener {
   FdStatus st;
   std::deque<Run> text;
   size_t text_bytes = 0;
-  std::vector<uint8_t> wf =
-      std::vector<uint8_t>(FD_WF_WIDTH * FD_WF_HEIGHT * 4);
-  int wf_top = 0;  // ring buffer row holding the newest line
+  // Signal strength from 0 to 255, drawn with the colors of `palette`
+  std::vector<uint8_t> wf = std::vector<uint8_t>(FD_WF_WIDTH * FD_WF_HEIGHT);
+  uint8_t palette[256][4];  // RGBA
+  int wf_top = 0;           // ring buffer row holding the newest line
   double floor_db = -60;
   double tx_top_db = -100;
   std::vector<uint8_t> raster;
@@ -53,7 +54,10 @@ struct Store : headless::Listener {
     memset(&st, 0, sizeof(st));
     st.output_ok = 1;
     st.tx_scan = -1;
-    for (size_t i = 3; i < wf.size(); i += 4) wf[i] = 255;
+    for (int i = 0; i < 256; i++) {
+      palette[i][0] = palette[i][1] = palette[i][2] = i;
+      palette[i][3] = 255;
+    }
   }
 
   void Add(int kind, const std::string &s) {
@@ -155,23 +159,15 @@ struct Store : headless::Listener {
     }
 
     wf_top = (wf_top + FD_WF_HEIGHT - 1) % FD_WF_HEIGHT;
-    uint8_t *p = &wf[wf_top * FD_WF_WIDTH * 4];
-    for (int x = 0; x < FD_WF_WIDTH; x++, p += 4)
-      Colour((db[x] - bottom + 3) / 45, p);
+    uint8_t *p = &wf[wf_top * FD_WF_WIDTH];
+    for (int x = 0; x < FD_WF_WIDTH; x++) {
+      const double v = (db[x] - bottom + 3) / 45;
+      p[x] = std::lround(255 * std::clamp(v, 0.0, 1.0));
+    }
     st.peak = peak;
     st.waterfall_seq++;
     UpdateMonitor();
   }
-  static void Colour(double v, uint8_t *p) {
-    static const uint8_t map[][3] = {{0, 0, 24},    {0, 32, 110},
-                                     {0, 130, 190}, {240, 220, 60},
-                                     {255, 90, 20}, {255, 255, 255}};
-    v = std::min(0.9999, std::max(0.0, v)) * 5;
-    const int i = (int)v;
-    for (int c = 0; c < 3; c++)
-      p[c] = map[i][c] + (v - i) * (map[i + 1][c] - map[i][c]);
-  }
-
   void OnRaster(const int *d, int len) {
     std::lock_guard<std::mutex> l(m);
     if (len != raster_height) {
@@ -404,9 +400,15 @@ API int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind) {
 
 API void FdGetWaterfall(uint8_t *rgba) {
   std::lock_guard<std::mutex> l(store.m);
-  const size_t split = store.wf_top * FD_WF_WIDTH * 4;
-  memcpy(rgba, &store.wf[split], store.wf.size() - split);
-  memcpy(rgba + store.wf.size() - split, &store.wf[0], split);
+  const size_t split = store.wf_top * FD_WF_WIDTH, size = store.wf.size();
+  for (size_t i = 0; i < size; i++, rgba += 4)
+    memcpy(rgba, store.palette[store.wf[(split + i) % size]], 4);
+}
+
+API void FdSetWaterfallColors(const uint8_t *rgb) {
+  std::lock_guard<std::mutex> l(store.m);
+  for (int i = 0; i < 256; i++) memcpy(store.palette[i], rgb + 3 * i, 3);
+  store.st.waterfall_seq++;
 }
 
 API int32_t FdReadRaster(uint8_t *buf, int32_t size, int32_t *height) {

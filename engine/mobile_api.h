@@ -89,6 +89,8 @@ void FdGetStatus(FdStatus *out);
  * UTF-8 sequence. */
 int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind);
 void FdGetWaterfall(uint8_t *rgba); /* FD_WF_WIDTH * FD_WF_HEIGHT * 4 */
+/* 256 colors of 3 bytes, from no signal to the strongest one */
+void FdSetWaterfallColors(const uint8_t *rgb);
 /* Feld Hell: takes whole columns of *height grey bytes; returns the count */
 int32_t FdReadRaster(uint8_t *buf, int32_t size, int32_t *height);
 void FdGetPicture(uint8_t *rgba, int32_t size);

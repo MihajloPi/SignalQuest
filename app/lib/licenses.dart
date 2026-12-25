@@ -18,7 +18,7 @@ const _licenses = {
   'libsamplerate': ['libsamplerate'],
   'libjpeg-turbo': ['libjpeg-turbo'],
   'llvm-libcxx': ['LLVM libc++'],
-  'data': ['GeoNames', 'Natural Earth', 'OpenWeatherMap'],
+  'data': ['GeoNames', 'Natural Earth', 'OpenWeatherMap', 'SDR++ color maps'],
 };
 
 void registerLicenses() => LicenseRegistry.addLicense(() async* {
