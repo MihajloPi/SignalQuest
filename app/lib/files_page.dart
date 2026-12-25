@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ascii.dart';
 import 'controller.dart';
 import 'engine.dart';
 import 'file_modes.dart';
@@ -71,7 +72,8 @@ class _FilesPageState extends State<FilesPage> {
 
   static const _jpegSizes = [64, 48, 32, 16, 8];
   static const _usualJpegSize = 32;
-  String _text = '';
+  EncodedFile? _encoded;
+  int _characters = 0;
 
   Future<void> _choose() async {
     try {
@@ -187,7 +189,15 @@ class _FilesPageState extends State<FilesPage> {
   void _encode() => setState(() {
     final file = _file;
     if (file == null) return;
-    _text = encodeFile(file.name, file.bytes, redundancy: _redundancy);
+    final qth = c.station['myqth']!;
+    final encoded = _encoded = EncodedFile(
+      file.name,
+      file.bytes,
+      redundancy: _redundancy,
+      callsign: c.station['mycall']!,
+      qth: qth.isEmpty ? c.station['myloc']! : qth,
+    );
+    _characters = encoded.transmission().length;
   });
 
   void _show(String text) {
@@ -208,7 +218,7 @@ class _FilesPageState extends State<FilesPage> {
       c.setOption('rtty_bits', 1);
     }
     if (mode.id != c.status.mode) c.chooseMode(mode.id);
-    c.sendFile(_file!.name, _text, _file!.bytes.length);
+    c.sendFile(_encoded!);
   }
 
   Future<void> _export(ReceivedFile file, {required bool share}) async {
@@ -351,6 +361,20 @@ class _FilesPageState extends State<FilesPage> {
           _encode();
         },
       ),
+      if (c.requestedParts.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const Key('send parts'),
+          onPressed: c.transmitting
+              ? null
+              : () => c.sendFile(c.sentFile!, parts: c.requestedParts),
+          icon: const Icon(Icons.replay),
+          label: Text(
+            'Send ${c.requestedParts.length} missing parts of '
+            '${ascii(c.sentFile!.name)}',
+          ),
+        ),
+      ],
       if (c.fileError.isNotEmpty) ...[
         const SizedBox(height: 12),
         Text(
@@ -375,7 +399,7 @@ class _FilesPageState extends State<FilesPage> {
               file == null || speed == null
                   ? ''
                   : 'Takes about '
-                        '${describeDuration(_startSeconds + _text.length / speed)}',
+                        '${describeDuration(_startSeconds + _characters / speed)}',
             ),
           ),
           FilledButton.icon(
@@ -415,6 +439,20 @@ class _FilesPageState extends State<FilesPage> {
     final incoming = c.incomingFile;
     return [
       if (incoming != null) IncomingFileView(file: incoming),
+      if (c.fileIncomplete)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FilledButton.tonalIcon(
+            key: const Key('request parts'),
+            onPressed: c.transmitting || c.station['mycall']!.isEmpty
+                ? null
+                : c.requestMissingParts,
+            icon: const Icon(Icons.replay),
+            label: Text(
+              'Ask for ${incoming!.request!.chunks.length} missing parts',
+            ),
+          ),
+        ),
       if (files.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 12),

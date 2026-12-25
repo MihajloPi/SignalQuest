@@ -27,8 +27,40 @@ Its payload holds, with the highest byte first:
 | 1 | Parity lines per group |
 | 4 | Size of the file itself; 0 from senders that do not tell it |
 
-Before the lines there is a readable announcement, which receivers may show:
-`de YT1GS file photo.jpg 31432 bytes`.
+The transmission begins with a header that is sent three times, so that a receiver
+which misses the start still catches it. It consists of a readable announcement,
+which receivers may show, and the description:
+
+    de YT1GS file photo.jpg 31432 bytes
+    :<description>
+
+If RSID is on, it is also sent three times before a file.
+
+## Chunks
+
+The lines are sent in chunks of 8, or more if there would be over 200 chunks.
+Each chunk begins with a header, line number 0xFFFE:
+
+| Bytes | Content |
+| --- | --- |
+| 1 | Number of the chunk, from 0 |
+| 1 | Number of chunks |
+| 27 | Callsign, a space and the QTH, cut off if longer; the rest is 0 |
+
+Descriptions and headers have the same Reed-Solomon parity as the other lines.
+
+## Asking for missing chunks
+
+If a file remains incomplete, the receiving station can ask for the chunks that it
+still needs. It sends line number 0xFFFD three times:
+
+| Bytes | Content |
+| --- | --- |
+| 4 | CRC-32 of the data, which identifies the file |
+| 25 | One bit for each chunk, beginning with the lowest bit of the first byte |
+
+The sender then sends the opening and these chunks again. In SignalQuest both are
+buttons on the Files page, so nothing is transmitted without an operator.
 
 ## Lost lines
 

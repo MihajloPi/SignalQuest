@@ -176,6 +176,7 @@ class _SetupPageState extends State<SetupPage> {
                       'them later in Settings.',
                     ),
                   ),
+                  const _Permissions(),
                   StationForm(
                     controller: widget.controller,
                     values: _values,
@@ -206,6 +207,42 @@ class _SetupPageState extends State<SetupPage> {
           ),
         ],
       ),
+    ),
+  );
+}
+
+/// Explains the questions that Android asks after the first start.
+class _Permissions extends StatelessWidget {
+  const _Permissions();
+
+  @override
+  Widget build(BuildContext context) => const Card(
+    margin: EdgeInsets.fromLTRB(16, 0, 16, 12),
+    child: Column(
+      children: [
+        ListTile(
+          title: Text('Android will ask you for'),
+          subtitle: Text('You can refuse, and change it later in App info.'),
+        ),
+        ListTile(
+          dense: true,
+          leading: Icon(Icons.mic),
+          title: Text('Microphone'),
+          subtitle: Text('To receive. Without it you can only transmit.'),
+        ),
+        ListTile(
+          dense: true,
+          leading: Icon(Icons.notifications),
+          title: Text('Notifications'),
+          subtitle: Text('Received pictures and thunderstorm warnings'),
+        ),
+        ListTile(
+          dense: true,
+          leading: Icon(Icons.location_on),
+          title: Text('Location'),
+          subtitle: Text('To find your locator, only when you ask for it'),
+        ),
+      ],
     ),
   );
 }

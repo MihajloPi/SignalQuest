@@ -137,7 +137,10 @@ class IncomingFileView extends StatefulWidget {
 }
 
 class _IncomingFileViewState extends State<IncomingFileView> {
-  bool _preview = false;
+  /// What the user chose; before that, what can be shown is shown.
+  bool? _chosen;
+  bool get _preview =>
+      _chosen ?? previewKind(widget.file.name) != PreviewKind.unknown;
   ui.Image? _picture;
   bool _busy = false;
   int _decodedLines = -1;
@@ -244,6 +247,7 @@ class _IncomingFileViewState extends State<IncomingFileView> {
         Text(
           [
             'from ${file.callsign ?? 'an unknown station'}',
+            if (file.qth.isNotEmpty) file.qth,
             if (file.size case final size?)
               '${file.receivedBytes} of $size bytes',
             if (total != null) '${math.min(file.received, total)}/$total lines',
@@ -261,7 +265,7 @@ class _IncomingFileViewState extends State<IncomingFileView> {
           ],
           selected: {_preview},
           onSelectionChanged: (s) {
-            setState(() => _preview = s.single);
+            setState(() => _chosen = s.single);
             unawaited(_update());
           },
         ),

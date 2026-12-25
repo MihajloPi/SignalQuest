@@ -4,11 +4,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'dart:ui' as ui;
 
 import 'package:signalquest/ascii.dart';
 import 'package:signalquest/controller.dart';
 import 'package:signalquest/engine.dart';
+import 'package:signalquest/file_transfer.dart';
 import 'package:signalquest/home.dart';
 import 'package:signalquest/licenses.dart';
 import 'package:signalquest/logbook.dart';
@@ -123,6 +125,9 @@ class FakeEngine implements Engine {
 class FakePlatform extends Platform {
   FakePlatform({this.granted = true});
   bool granted;
+  int permissionRounds = 0;
+  @override
+  Future<void> requestPermissions() async => permissionRounds++;
   @override
   Future<bool> requestMicrophone() async => granted;
   @override
@@ -798,6 +803,19 @@ void main() {
     expect(weatherIcon(''), Icons.cloud);
   });
 
+  testWidgets('asks for all permissions once, after the setup', (tester) async {
+    await launch(tester, prefs: {});
+    expect(find.text('Android will ask you for'), findsOne);
+    expect(platform.permissionRounds, 0);
+    await tester.tap(find.text('Skip, receive only'));
+    await settle(tester);
+    expect(platform.permissionRounds, 1);
+    controller.stop();
+    await controller.start();
+    expect(platform.permissionRounds, 1);
+    await finish(tester);
+  });
+
   testWidgets('warns of a thunderstorm that comes closer', (tester) async {
     await launch(
       tester,
@@ -1230,7 +1248,7 @@ void main() {
   ) async {
     await launch(tester);
     engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 1);
-    controller.sendFile('a.txt', 'text', 4);
+    controller.sendFile(EncodedFile('a.txt', Uint8List(4), redundancy: 0.25));
     await tester.pump(const Duration(milliseconds: 200));
     expect(controller.outgoing, isNotNull);
 
@@ -1239,15 +1257,55 @@ void main() {
     expect(engine.calls.last, 'rx true');
     expect(controller.outgoing, isNull);
 
-    controller.sendFile('a.txt', 'text', 4);
+    controller.sendFile(EncodedFile('a.txt', Uint8List(4), redundancy: 0.25));
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(controller.outgoing, isNull);
     expect(controller.fileError, contains('a.txt was not sent'));
 
-    controller.sendFile('a.txt', 'text', 4);
+    controller.sendFile(EncodedFile('a.txt', Uint8List(4), redundancy: 0.25));
     expect(controller.fileError, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('sends the parts of a file that another station misses', (
+    tester,
+  ) async {
+    await launch(tester);
+    final file = EncodedFile(
+      'a.txt',
+      Uint8List.fromList([
+        for (var i = 0, r = Random(1); i < 2000; i++) r.nextInt(256),
+      ]),
+      redundancy: 0.1,
+      callsign: 'YT1GS',
+    );
+    controller.sendFile(file);
+    expect(engine.calls, contains('rsid_repeats 3.0'));
+    controller.stopTransmitting();
+
+    // Not a request for this file.
+    engine.text.add(
+      TextRun(TextKind.rx, const FileRequest(12, [1]).text('AJ7GO')),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.requestedParts, isEmpty);
+
+    engine.text.add(
+      TextRun(TextKind.rx, FileRequest(file.crc, const [1, 3]).text('AJ7GO')),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.requestedParts, [1, 3]);
+    expect(find.textContaining('asks for 2 missing parts'), findsOne);
+
+    await tester.tap(find.byTooltip('Files'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('send parts')));
+    await tester.pump();
+    final sent = engine.calls.lastWhere((c) => c.startsWith('tx '));
+    expect(sent.length, lessThan(file.transmission().length));
+    expect(controller.requestedParts, isEmpty);
     await finish(tester);
   });
 
@@ -1311,6 +1369,27 @@ void main() {
       ]),
     );
     expect(find.byKey(const Key('send radiogram')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a new window does not save the last picture again', (
+    tester,
+  ) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'saved_picture': '$pid:1'},
+    );
+    StatusSnapshot saved(int seq) => StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 7,
+      savedSeq: seq,
+      savedWidth: 20,
+      savedHeight: 10,
+    );
+    await report(tester, saved(1));
+    expect(platform.pictures, isEmpty);
+    await report(tester, saved(2));
+    expect(platform.pictures, hasLength(1));
     await finish(tester);
   });
 

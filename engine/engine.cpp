@@ -550,6 +550,12 @@ static void LeaveTransmit() {
   picture_watch.Reset();
 }
 
+static int rsid_repeats = 1;
+
+void RepeatRsidOnce(int times) {
+  rsid_repeats = std::min(5, std::max(1, times));
+}
+
 static void TransmitLoop() {
   TXscard->Open(0, active_modem->get_samplerate());
   audio->BeginTx();
@@ -562,7 +568,8 @@ static void TransmitLoop() {
 
   const bool rsid = progdefaults.TransmitRSid &&
                     ReedSolomon->assigned(active_modem->get_mode());
-  if (rsid) ReedSolomon->send(true);
+  for (int i = 0; rsid && i < rsid_repeats; i++) ReedSolomon->send(true);
+  rsid_repeats = 1;
 
   while (trx_state == STATE_TX) {
     DoWork();

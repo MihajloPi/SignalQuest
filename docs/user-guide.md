@@ -120,8 +120,9 @@ save a lot of time.
 **Files** (paper clip) sends a file of up to 64 KB as text with error correction.
 The page shows the time for the chosen mode. The other station needs SignalQuest,
 in the same mode. Turn off its squelch if the signal is weak. More redundancy
-restores more lost lines but takes longer. If a part is missing at the end, send
-the file again: the receiver keeps what it has.
+restores more lost lines but takes longer. If a part is missing at the end, the
+receiver taps **Ask for missing parts**, and the sender sees a button that sends
+only those. Both must be in the same mode, which the app takes care of.
 
 **Photos** of any size and any format that the phone can open are made into JPEG
 files of 8 to 64 KB. A **progressive** file shows the whole photo early and

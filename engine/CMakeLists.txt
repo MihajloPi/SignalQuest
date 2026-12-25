@@ -115,6 +115,8 @@ add_test(NAME photo COMMAND photo_test)
 add_test(NAME radiogram COMMAND radiogram_test)
 add_test(NAME switch_send COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/switch_send.sh $<TARGET_FILE:switch_send> $<TARGET_FILE:loopback>)
 add_test(NAME cw_speed COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cw_speed.sh $<TARGET_FILE:cw_speed>)
+# PSK-250R from a microphone that delivers little.
+add_test(NAME quiet COMMAND loopback 139 0 0.001)
 add_test(NAME modes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_all.sh $<TARGET_FILE:loopback>)
 
 if(ANDROID)

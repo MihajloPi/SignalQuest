@@ -17,6 +17,11 @@
 /// of a group and byte i of its parity lines are one codeword. It restores
 /// lines that are missing or too badly damaged. Line number 0xFFFF is the
 /// description of the transfer, which is repeated.
+///
+/// The lines are sent in chunks. Each chunk begins with a header, line number
+/// 0xFFFE, which tells its number, the sender and the QTH. The receiver can ask
+/// for chunks that it still needs with line number 0xFFFD. These lines have the
+/// same error correction.
 library;
 
 import 'dart:convert';
@@ -33,7 +38,17 @@ const _lineSize = 3 + _payloadSize + 2 + _lineParity;
 const _lineCharacters = _lineSize ~/ 3 * 4;
 const _marker = ':';
 const _descriptionNumber = 0xffff;
-const _descriptionInterval = 25;
+const _headerNumber = 0xfffe;
+const _requestNumber = 0xfffd;
+
+/// Chunks between descriptions.
+const _descriptionInterval = 3;
+const _openingRepeats = 3;
+const _requestRepeats = 3;
+const _minChunkLines = 8;
+
+/// As many as a request has bits for.
+const _maxChunks = (_payloadSize - 4) * 8;
 const _maxCodeword = 255;
 
 /// Larger files would take hours.
@@ -71,6 +86,9 @@ int crc32(List<int> bytes) {
 
 /// How the data is divided into lines and codewords.
 class _Layout {
+  int groupOf(int line) =>
+      (line < dataLines ? line : line - dataLines) % groups;
+
   _Layout(this.size, this.parityLines)
     : dataLines = (size / _payloadSize).ceil(),
       groups = _groups((size / _payloadSize).ceil(), parityLines);
@@ -87,6 +105,17 @@ class _Layout {
       (lines / (_maxCodeword - parityLines)).ceil();
 
   int get totalLines => dataLines + groups * parityLines;
+
+  int get _chunkLines =>
+      math.max(_minChunkLines, (totalLines / _maxChunks).ceil());
+  int get chunks => (totalLines / _chunkLines).ceil();
+
+  Iterable<int> linesOfChunk(int chunk) sync* {
+    final first = chunk * _chunkLines;
+    for (var i = first; i < first + _chunkLines && i < totalLines; i++) {
+      yield i;
+    }
+  }
 
   /// The lines of a group are spread out, so that fading hits all groups.
   List<int> linesOf(int group) => [
@@ -114,73 +143,175 @@ String _encodeLine(int transfer, int number, List<int> payload) {
 String announceFile(String callsign, String name, int size) =>
     'de $callsign file $name $size bytes';
 
-/// The text that transfers a file. [redundancy] is the share of additional
-/// lines, for example 0.25.
-String encodeFile(String name, Uint8List bytes, {required double redundancy}) {
-  var cleanName = ascii(name).replaceAll(RegExp(r'[\n/\\]'), '_').trim();
-  if (cleanName.isEmpty) cleanName = 'file';
-  if (cleanName.length > 60) {
-    cleanName = cleanName.substring(cleanName.length - 60);
-  }
-  final compressed = gzip.encode(bytes);
-  final useCompressed = compressed.length < bytes.length;
-  final data =
-      (BytesBuilder()
-            ..addByte(useCompressed ? 1 : 0)
-            ..addByte(cleanName.length)
-            ..add(cleanName.codeUnits)
-            ..add(useCompressed ? compressed : bytes))
-          .toBytes();
-  final lines = (data.length / _payloadSize).ceil();
-  // The size of the groups depends on the parity and the other way round.
-  var perGroup = math.min(lines, (_maxCodeword / (1 + redundancy)).floor());
-  final groups = (lines / perGroup).ceil();
-  perGroup = (lines / groups).ceil();
-  final parityLines = math.min(
-    _maxCodeword - perGroup,
-    math.max(2, (perGroup * redundancy).ceil()),
-  );
-  final layout = _Layout(data.length, parityLines);
+/// A file that is ready to be sent, as a whole or in parts.
+class EncodedFile {
+  /// [redundancy] is the share of additional lines, for example 0.25. The
+  /// header of each chunk tells the [callsign] and the [qth].
+  factory EncodedFile(
+    String name,
+    Uint8List bytes, {
+    required double redundancy,
+    String callsign = '',
+    String qth = '',
+  }) {
+    var cleanName = ascii(name).replaceAll(RegExp(r'[\n/\\]'), '_').trim();
+    if (cleanName.isEmpty) cleanName = 'file';
+    if (cleanName.length > 60) {
+      cleanName = cleanName.substring(cleanName.length - 60);
+    }
+    final compressed = gzip.encode(bytes);
+    final useCompressed = compressed.length < bytes.length;
+    final data =
+        (BytesBuilder()
+              ..addByte(useCompressed ? 1 : 0)
+              ..addByte(cleanName.length)
+              ..add(cleanName.codeUnits)
+              ..add(useCompressed ? compressed : bytes))
+            .toBytes();
+    final lines = (data.length / _payloadSize).ceil();
+    // The size of the groups depends on the parity and the other way round.
+    var perGroup = math.min(lines, (_maxCodeword / (1 + redundancy)).floor());
+    final groups = (lines / perGroup).ceil();
+    perGroup = (lines / groups).ceil();
+    final parityLines = math.min(
+      _maxCodeword - perGroup,
+      math.max(2, (perGroup * redundancy).ceil()),
+    );
+    final layout = _Layout(data.length, parityLines);
 
-  final crc = crc32(data);
-  final transfer = crc & 0xff;
-  final payloads = List.generate(layout.totalLines, (_) {
-    return Uint8List(_payloadSize);
-  });
-  for (var i = 0; i < data.length; i++) {
-    payloads[i ~/ _payloadSize][i % _payloadSize] = data[i];
-  }
-  for (var group = 0; group < layout.groups; group++) {
-    final numbers = layout.linesOf(group);
-    final dataCount = numbers.length - parityLines;
-    for (var column = 0; column < _payloadSize; column++) {
-      final parity = rsParity([
-        for (final n in numbers.take(dataCount)) payloads[n][column],
-      ], parityLines);
-      for (var i = 0; i < parityLines; i++) {
-        payloads[numbers[dataCount + i]][column] = parity[i];
+    final payloads = List.generate(layout.totalLines, (_) {
+      return Uint8List(_payloadSize);
+    });
+    for (var i = 0; i < data.length; i++) {
+      payloads[i ~/ _payloadSize][i % _payloadSize] = data[i];
+    }
+    for (var group = 0; group < layout.groups; group++) {
+      final numbers = layout.linesOf(group);
+      final dataCount = numbers.length - parityLines;
+      for (var column = 0; column < _payloadSize; column++) {
+        final parity = rsParity([
+          for (final n in numbers.take(dataCount)) payloads[n][column],
+        ], parityLines);
+        for (var i = 0; i < parityLines; i++) {
+          payloads[numbers[dataCount + i]][column] = parity[i];
+        }
       }
     }
+    return EncodedFile._(
+      name,
+      bytes.length,
+      crc32(data),
+      layout,
+      payloads,
+      callsign,
+      qth,
+    );
   }
 
-  final description = Uint8List(13);
-  ByteData.sublistView(description)
-    ..setUint32(0, data.length)
-    ..setUint32(4, crc)
-    ..setUint8(8, parityLines)
-    ..setUint32(9, bytes.length);
-  final descriptionLine = _encodeLine(
-    transfer,
-    _descriptionNumber,
-    description,
+  EncodedFile._(
+    this.name,
+    this.size,
+    this.crc,
+    this._layout,
+    this._payloads,
+    this.callsign,
+    this.qth,
   );
-  final text = StringBuffer('\n$descriptionLine');
-  for (final (i, payload) in payloads.indexed) {
-    if (i % _descriptionInterval == 0) text.write(descriptionLine);
-    text.write(_encodeLine(transfer, i, payload));
+
+  final String name;
+
+  /// Bytes of the file itself.
+  final int size;
+  final int crc;
+  final String callsign;
+  final String qth;
+  final _Layout _layout;
+  final List<Uint8List> _payloads;
+
+  int get _transfer => crc & 0xff;
+  int get chunks => _layout.chunks;
+
+  String _description() {
+    final description = Uint8List(13);
+    ByteData.sublistView(description)
+      ..setUint32(0, _layout.size)
+      ..setUint32(4, crc)
+      ..setUint8(8, _layout.parityLines)
+      ..setUint32(9, size);
+    return _encodeLine(_transfer, _descriptionNumber, description);
   }
-  text.write(descriptionLine);
-  return text.toString();
+
+  String _chunk(int chunk) {
+    final sender = ascii('$callsign $qth').trim().codeUnits;
+    final text = StringBuffer(
+      _encodeLine(
+        _transfer,
+        _headerNumber,
+        Uint8List.fromList([chunk, chunks, ...sender.take(_payloadSize - 2)]),
+      ),
+    );
+    for (final n in _layout.linesOfChunk(chunk)) {
+      text.write(_encodeLine(_transfer, n, _payloads[n]));
+    }
+    return text.toString();
+  }
+
+  /// The lines of the [wanted] chunks, or of all.
+  String text([Iterable<int>? wanted]) {
+    final description = _description();
+    final text = StringBuffer('\n');
+    final numbers = wanted ?? Iterable<int>.generate(chunks);
+    for (final (i, chunk) in numbers.indexed) {
+      if (i % _descriptionInterval == 0) text.write(description);
+      text.write(_chunk(chunk));
+    }
+    text.write(description);
+    return text.toString();
+  }
+
+  /// Everything that is sent: the opening several times, so that a receiver
+  /// that misses the start still learns the name, the sender and the size,
+  /// then the [wanted] chunks, or all.
+  String transmission([Iterable<int>? wanted]) {
+    final opening =
+        '${announceFile(callsign, ascii(name), size)}\n${_description()}';
+    return ascii(
+      '${opening * _openingRepeats}${text(wanted)}\nde $callsign k\n',
+    );
+  }
+}
+
+/// The lines that transfer a file.
+String encodeFile(String name, Uint8List bytes, {required double redundancy}) =>
+    EncodedFile(name, bytes, redundancy: redundancy).text();
+
+/// Asks the sender of a file for chunks that are missing.
+class FileRequest {
+  const FileRequest(this.crc, this.chunks);
+
+  /// Which file.
+  final int crc;
+  final List<int> chunks;
+
+  /// What the station [callsign] sends.
+  String text(String callsign) {
+    final payload = Uint8List(_payloadSize);
+    ByteData.sublistView(payload).setUint32(0, crc);
+    for (final c in chunks) {
+      payload[4 + c ~/ 8] |= 1 << (c % 8);
+    }
+    final line = _encodeLine(crc & 0xff, _requestNumber, payload);
+    return ascii(
+      'de $callsign please repeat ${chunks.length} parts\n'
+      '${line * _requestRepeats}de $callsign k\n',
+    );
+  }
+
+  static FileRequest _read(Uint8List payload) =>
+      FileRequest(ByteData.sublistView(payload).getUint32(0), [
+        for (var c = 0; c < _maxChunks; c++)
+          if (payload[4 + c ~/ 8] & 1 << (c % 8) != 0) c,
+      ]);
 }
 
 class _Announcement {
@@ -188,18 +319,36 @@ class _Announcement {
   final String callsign;
   final String name;
   final int? size;
+
+  bool isSame(_Announcement? other) =>
+      callsign == other?.callsign && name == other?.name && size == other?.size;
 }
 
 /// What is known of a file while it arrives.
 class IncomingFile {
-  IncomingFile._(this._transfer, _Announcement? announced, this.raw)
-    : callsign = announced?.callsign,
+  IncomingFile._(
+    this._transfer,
+    _Announcement? announced,
+    (String, String)? sender,
+    this.raw,
+  ) : callsign = announced?.callsign ?? sender?.$1,
+      qth = sender?.$2 ?? '',
       name = _transfer?.name ?? announced?.name,
       size = _transfer?.fileSize ?? announced?.size;
   final _Transfer? _transfer;
 
-  /// The sender, if its announcement was received.
+  /// The sender, if its announcement or a header was received.
   final String? callsign;
+  final String qth;
+
+  /// What to ask the sender for, or null if nothing is missing or too little
+  /// is known.
+  FileRequest? get request {
+    final transfer = _transfer;
+    if (transfer == null || transfer.finished) return null;
+    return FileRequest(transfer.crc, transfer.missingChunks());
+  }
+
   final String? name;
 
   /// The end of the received text.
@@ -266,6 +415,37 @@ class _Transfer {
       if (received < numbers.length - layout.parityLines) return false;
     }
     return true;
+  }
+
+  /// The fewest chunks, about, that complete the file.
+  List<int> missingChunks() {
+    final needed = [
+      for (var group = 0; group < layout.groups; group++)
+        layout.linesOf(group).length -
+            layout.parityLines -
+            layout.linesOf(group).where(lines.containsKey).length,
+    ];
+    final missing = <int, List<int>>{
+      for (var c = 0; c < layout.chunks; c++)
+        c: [
+          for (final n in layout.linesOfChunk(c))
+            if (!lines.containsKey(n)) layout.groupOf(n),
+        ],
+    };
+    final order = missing.keys.toList()
+      ..sort((a, b) {
+        final more = missing[b]!.length.compareTo(missing[a]!.length);
+        return more != 0 ? more : a.compareTo(b);
+      });
+    final wanted = <int>[];
+    for (final c in order) {
+      if (!missing[c]!.any((group) => needed[group] > 0)) continue;
+      wanted.add(c);
+      for (final group in missing[c]!) {
+        needed[group]--;
+      }
+    }
+    return wanted..sort();
   }
 
   int _beginningLines = -1;
@@ -430,11 +610,22 @@ class FileReceiver {
   _Announcement? _announced;
   final _senders = <int, _Announcement>{};
 
+  /// Callsign and QTH from the headers.
+  final _headers = <int, (String, String)>{};
+
+  /// The last request that was received.
+  FileRequest? request;
+
   /// The file that is arriving or was the last to arrive.
   IncomingFile? get incoming {
     final transfer = _transfers[_current];
     if (_current == null && _announced == null) return null;
-    return IncomingFile._(transfer, _announced ?? _senders[_current], _raw);
+    return IncomingFile._(
+      transfer,
+      _announced ?? _senders[_current],
+      _headers[_current],
+      _raw,
+    );
   }
 
   void _findAnnouncement(String text) {
@@ -442,13 +633,20 @@ class FileReceiver {
     _tail += text;
     final found = _announcement.allMatches(_tail).lastOrNull;
     if (found != null) {
-      _announced = _Announcement(
+      final announced = _Announcement(
         found[1]!,
         ascii(found[2]!).replaceAll(RegExp(r'[/\\]'), '_'),
         int.tryParse(found[3] ?? ''),
       );
-      _current = null;
-      _raw = _tail.substring(found.start);
+      // The header is repeated.
+      final going = _transfers[_current];
+      if (going == null ||
+          going.finished ||
+          !announced.isSame(_senders[_current])) {
+        _announced = announced;
+        _current = null;
+        _raw = _tail.substring(found.start);
+      }
       _tail = _tail.substring(found.end);
     }
     if (_tail.length > _maxTail) {
@@ -523,7 +721,19 @@ class FileReceiver {
     final transfer = line[0];
     final number = line[1] << 8 | line[2];
     final payload = line.sublist(3, crcAt);
-    if (number == _descriptionNumber) {
+    if (number == _requestNumber) {
+      final received = FileRequest._read(payload);
+      if (received.chunks.isNotEmpty) request = received;
+      return true;
+    }
+    if (number == _headerNumber) {
+      final words = ascii(
+        String.fromCharCodes(payload.skip(2).takeWhile((c) => c != 0)),
+      ).split(' ');
+      if (words.first.isNotEmpty) {
+        _headers[transfer] = (words.first, words.skip(1).join(' '));
+      }
+    } else if (number == _descriptionNumber) {
       _describe(transfer, payload);
     } else {
       final known = _transfers[transfer];

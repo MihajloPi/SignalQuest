@@ -145,6 +145,10 @@ void TransmitProgress(double part, double scan);
 void ImageResize(int h);  ///< same width, contents kept
 void EmitText(Text, const std::string &utf8);
 
+/// The next transmission begins with the RSID [times] times. For the engine
+/// thread.
+void RepeatRsidOnce(int times);
+
 }  // namespace headless
 
 #endif  // FLDIGI_HEADLESS_ENGINE_H_

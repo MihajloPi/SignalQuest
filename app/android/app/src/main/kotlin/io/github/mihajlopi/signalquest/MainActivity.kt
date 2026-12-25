@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
     private var audioWatcher: AudioDeviceCallback? = null
     private var askedForNotifications = false
     private var pendingMicrophone: MethodChannel.Result? = null
+    private var pendingAll: MethodChannel.Result? = null
     private var pendingReception: Pair<MethodChannel.Result, String>? = null
     private var pendingLocation: MethodChannel.Result? = null
     private var pendingPicture: MethodChannel.Result? = null
@@ -98,6 +99,7 @@ class MainActivity : FlutterActivity() {
             .setStreamHandler(LocationSource(this))
         channel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "requestPermissions" -> requestAllPermissions(result)
                     "requestMicrophone" -> requestMicrophone(result)
                     "requestLocation" -> requestLocation(result)
                     "openLocationSettings" -> {
@@ -177,10 +179,34 @@ class MainActivity : FlutterActivity() {
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
     }
 
+    /** Android shows one question after the other, and none for what is granted already. */
+    private fun requestAllPermissions(result: MethodChannel.Result) {
+        val wanted =
+            buildList {
+                add(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty() || pendingAll != null) {
+            result.success(null)
+            return
+        }
+        pendingAll = result
+        requestPermissions(missing.toTypedArray(), REQUEST_ALL)
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         // The approximate location is enough for the network position
         val granted = results.any { it == PackageManager.PERMISSION_GRANTED }
+        if (code == REQUEST_ALL) {
+            pendingAll?.success(null)
+            pendingAll = null
+        }
         if (code == REQUEST_MIC) {
             pendingMicrophone?.success(granted)
             pendingMicrophone = null
@@ -470,6 +496,7 @@ class MainActivity : FlutterActivity() {
         const val REQUEST_PHOTO = 6
         const val REQUEST_NOTIFICATIONS = 7
         const val REQUEST_STORM = 8
+        const val REQUEST_ALL = 9
         const val FILE_TYPE = "application/octet-stream"
     }
 }

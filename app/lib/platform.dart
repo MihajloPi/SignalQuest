@@ -63,6 +63,11 @@ class Platform {
     'io.github.mihajlopi.signalquest/platform',
   );
 
+  /// Asks for everything that the app can use: microphone, notifications and
+  /// location. The app works without those that are refused.
+  Future<void> requestPermissions() =>
+      _channel.invokeMethod('requestPermissions');
+
   /// Asks for the microphone permission if needed; true when granted.
   Future<bool> requestMicrophone() async =>
       await _channel.invokeMethod<bool>('requestMicrophone') ?? false;

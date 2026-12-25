@@ -157,6 +157,11 @@ class Controller extends ChangeNotifier {
       unawaited(platform.watchStorms(on: true));
       _watchStorms();
     }
+    if (prefs.getBool('permissions_asked') != true) {
+      await prefs.setBool('permissions_asked', true);
+      await platform.requestPermissions();
+      if (!_started) return;
+    }
     microphoneDenied = !await platform.requestMicrophone();
     if (!_started) return;
     if (microphoneDenied) {
@@ -432,7 +437,9 @@ class Controller extends ChangeNotifier {
     if (!transmitting && _wasTransmitting(old)) _unsentPictures.clear();
     _matchCwSpeed();
     if (_followOutgoing()) changed = true;
-    if (status.savedSeq != old.savedSeq && status.savedWidth > 0) {
+    if (status.savedSeq != old.savedSeq &&
+        status.savedWidth > 0 &&
+        !_savedBefore(status.savedSeq)) {
       final data = PictureData(
         status.savedWidth,
         status.savedHeight,
@@ -468,6 +475,15 @@ class Controller extends ChangeNotifier {
         status.outputOk != old.outputOk) {
       notifyListeners();
     }
+  }
+
+  /// A new window finds the last picture still in the engine, which runs as
+  /// long as the process. True if an earlier window has saved it.
+  bool _savedBefore(int seq) {
+    final id = '$pid:$seq';
+    if (prefs.getString('saved_picture') == id) return true;
+    unawaited(prefs.setString('saved_picture', id));
+    return false;
   }
 
   /// The picture in the log that is being received.
@@ -639,9 +655,18 @@ class Controller extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The mode in which [incomingFile] arrives.
+  int _fileMode = -1;
+
+  /// Whether [incomingFile] has stopped before it was complete.
+  bool get fileIncomplete =>
+      (incomingFile?.request?.chunks.isNotEmpty ?? false) &&
+      DateTime.now().difference(_fileProgressTime) >
+          const Duration(seconds: 15);
+
   /// The file that is arriving, or has arrived in the last minutes.
   IncomingFile? get incomingFile =>
-      DateTime.now().difference(_fileProgressTime) < const Duration(minutes: 5)
+      DateTime.now().difference(_fileProgressTime) < const Duration(minutes: 30)
       ? _fileReceiver.incoming
       : null;
 
@@ -663,6 +688,7 @@ class Controller extends ChangeNotifier {
         message = 'Could not store ${transferred.name}: ${e.message}';
       }
     }
+    _checkRequest();
     final progress = _fileReceiver.progress;
     final incoming = _fileReceiver.incoming;
     final state = incoming == null ? null : (incoming.name, incoming.received);
@@ -670,19 +696,54 @@ class Controller extends ChangeNotifier {
       _incomingState = state;
       _fileProgress = progress;
       _fileProgressTime = DateTime.now();
+      _fileMode = status.mode;
     }
   }
 
-  /// Sends the [text] made by [encodeFile] in the current mode, with the
-  /// callsign before and after it.
-  void sendFile(String name, String text, int size) {
+  /// The file that was sent last, for stations that ask for missing parts.
+  EncodedFile? sentFile;
+
+  /// The parts of [sentFile] that another station asks for.
+  List<int> requestedParts = const [];
+
+  /// Sends [file] in the current mode, or only the [parts] of it.
+  void sendFile(EncodedFile file, {List<int>? parts}) {
     if (inBackground) return;
-    final call = station['mycall']!;
-    final all = ascii('${announceFile(call, name, size)}\n$text\nde $call k\n');
+    sentFile = file;
+    requestedParts = const [];
+    _transmitFileText(file.name, file.transmission(parts));
+  }
+
+  /// Asks the sender of [incomingFile] for what is missing, in its mode.
+  void requestMissingParts() {
+    final request = incomingFile?.request;
+    if (inBackground || request == null || request.chunks.isEmpty) return;
+    if (_fileMode >= 0 && status.mode != _fileMode) engine.setMode(_fileMode);
+    _transmitFileText('request', request.text(station['mycall']!));
+  }
+
+  void _transmitFileText(String name, String text) {
     fileError = '';
-    outgoing = OutgoingFile(name, all.length);
-    engine.transmit(all, end: true);
+    outgoing = OutgoingFile(name, text.length);
+    // More chances for the other station to recognize the mode.
+    engine.setOption('rsid_repeats', 3);
+    engine.transmit(text, end: true);
     notifyListeners();
+  }
+
+  void _checkRequest() {
+    final request = _fileReceiver.request;
+    if (request == null) return;
+    _fileReceiver.request = null;
+    final file = sentFile;
+    if (file == null || request.crc != file.crc) return;
+    requestedParts = [
+      for (final c in request.chunks)
+        if (c < file.chunks) c,
+    ];
+    message =
+        'Another station asks for ${requestedParts.length} missing parts of '
+        '${file.name}. Open Files to send them.';
   }
 
   /// Sends a picture made for the current mode, and keeps a copy.

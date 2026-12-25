@@ -177,6 +177,66 @@ void main() {
       expect(receiver.incoming!.size, 90, reason: 'from the description');
     });
 
+    test('catches the header although the start is lost', () {
+      final bytes = _random(300, 8);
+      final all = EncodedFile(
+        'map.png',
+        bytes,
+        redundancy: 0.25,
+        callsign: 'YT1GS',
+        qth: 'Nis',
+      ).transmission();
+      expect('de YT1GS file map.png 300 bytes'.allMatches(all), hasLength(3));
+      for (final lost in [0, 40, 100, 200]) {
+        final receiver = FileReceiver();
+        final files = [
+          for (var i = lost; i < all.length; i += 7)
+            ...receiver.add(
+              all.substring(i, i + 7 > all.length ? all.length : i + 7),
+            ),
+        ];
+        expect(files.single.bytes, bytes);
+        expect(receiver.incoming!.callsign, 'YT1GS');
+        expect(receiver.incoming!.qth, 'Nis');
+        expect(receiver.incoming!.name, 'map.png');
+      }
+    });
+
+    test('missing chunks are asked for and sent again', () {
+      for (final size in [200, 3000, 20000, maxFileSize]) {
+        final bytes = _random(size, 5);
+        final file = EncodedFile(
+          'x.bin',
+          bytes,
+          redundancy: 0.1,
+          callsign: 'YT1GS',
+          qth: 'Nis',
+        );
+        final all = file.transmission();
+        // Fading takes away a third.
+        final faded = all.replaceRange(
+          all.length ~/ 3,
+          all.length * 2 ~/ 3,
+          '',
+        );
+        final receiver = FileReceiver();
+        expect(receiver.add(faded), isEmpty);
+        final request = receiver.incoming!.request!;
+        expect(request.chunks, isNotEmpty);
+        expect(request.chunks.length, lessThan(file.chunks * 0.4 + 2));
+
+        final sender = FileReceiver()
+          ..add('xx${request.text('AJ7GO').substring(90)}');
+        expect(sender.incoming, isNull);
+        expect(sender.request!.crc, file.crc);
+        expect(sender.request!.chunks, request.chunks);
+
+        final files = receiver.add(file.transmission(sender.request!.chunks));
+        expect(files.single.bytes, bytes, reason: '$size bytes');
+        expect(receiver.incoming!.request, isNull);
+      }
+    });
+
     test('shows compressed text before it is complete', () {
       final random = Random(4);
       final content = [

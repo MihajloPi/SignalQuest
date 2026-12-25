@@ -353,6 +353,8 @@ API int32_t FdSetOption(const char *name, double v) {
     f = [=] { progStatus.txlevel = std::min(0.0, v); };
   else if (n == "rsid_rx")
     f = [=] { progdefaults.rsid = v != 0; };
+  else if (n == "rsid_repeats")
+    f = [=] { headless::RepeatRsidOnce((int)v); };
   else if (n == "rsid_tx")
     f = [=] { progdefaults.TransmitRSid = v != 0; };
   else if (n == "cw_wpm")

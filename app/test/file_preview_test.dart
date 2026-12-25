@@ -87,6 +87,10 @@ void main() {
     );
     receiver.add(text);
     await show();
+    // The content of a known type is shown without asking.
+    expect(find.text(message), findsOne);
+    await tester.tap(find.text('Base64'));
+    await tester.pump();
     expect(find.textContaining(text.split('\n')[1]), findsOne);
     expect(find.text(message), findsNothing);
     await tester.tap(find.text('Preview'));

@@ -1555,7 +1555,9 @@ void psk::rx_symbol(cmplx symbol, int car) {
         decayavg(quality.imag(), sval, sval > quality.real() ? attack : decay));
 
   metric = 100.0 * norm(quality);
-  if (_pskr && (averageamp < 3e-5)) metric = 0;
+  // Only silence. fldigi has 3e-5 here, but the microphones of phones and
+  // tablets can deliver a clear signal that is weaker than that.
+  if (_pskr && (averageamp < 1e-12)) metric = 0;
 
   if (progdefaults.Pskmails2nreport && (mailserver || mailclient)) {
     // s2n reporting: rescale depending on mode, clip after scaling

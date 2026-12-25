@@ -28,3 +28,9 @@ First version of SignalQuest, based on the modems of fldigi 4.2.13.
 - New application ID `io.github.mihajlopi.signalquest`; Android treats it as a new
   app
 - All C++ files end in `.cpp` and `.h` and are formatted in Google's style
+- The first start explains and asks for all permissions
+- Files: the opening and the RSID are sent three times, chunks have a header with
+  callsign and QTH, and the receiver can ask for the parts that are missing
+- Text and pictures in files are shown while they arrive, without asking
+- PSK-R modes also work with quiet microphones
+- A picture is no longer saved twice when the app is opened again
