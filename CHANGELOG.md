@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 - 2026-12-25
 
 First version of SignalQuest, based on the modems of fldigi 4.2.13.
 
