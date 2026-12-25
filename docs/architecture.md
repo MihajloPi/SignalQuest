@@ -32,6 +32,7 @@ queues several times a second.
 | `sstv/`, `third_party/mmsstv/` | SSTV, with MMSSTV's demodulator |
 | `kgstv/` | KG-STV, a C++ port of Open KG-STV |
 | `waterfall.cpp`, `snr_meter.h`, `cw_speed.h` | Measurements |
+| `cw_afc.h` | Width of the CW filter, and finding the CW signal |
 | `dsp/` | Array math with VOLK, or plain C++ without it; see [Performance](performance.md) |
 | `zeroed_memory.cpp` | New objects start as zeros, because several modems read unset members |
 | `platform_stubs.cpp`, `include/` | Replace fldigi's windows |

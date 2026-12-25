@@ -4,12 +4,14 @@
 // Receives generated Morse code and checks the reported speed.
 //   cw_speed <wpm, 0 = noise only> <own wpm> [noise rms / tone peak = 0.05]
 //   [match = 1] [second wpm, 0 = none] [level = 0.3]
+//   [offset from the tuned frequency in Hz = 0]
 // With match the own speed follows the reported one, as in the app.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <random>
 
+#include "cw_afc.h"
 #include "globals.h"
 #include "headless/engine.h"
 #include "status.h"
@@ -29,7 +31,7 @@ static const char *Code(char c) {
 
 static const int kRate = 8000;
 static std::vector<float> sig;
-static double level = 0.3;
+static double level = 0.3, tone = 1500;
 
 static void Key(double seconds, bool on) {
   const int n = seconds * kRate, edge = kRate / 200;
@@ -37,7 +39,7 @@ static void Key(double seconds, bool on) {
     double a = on ? level : 0;
     const int d = std::min(i, n - i);
     if (d < edge) a *= 0.5 * (1 - cos(M_PI * d / edge));
-    sig.push_back(a * sin(2 * M_PI * 1500 * sig.size() / kRate));
+    sig.push_back(a * sin(2 * M_PI * tone * sig.size() / kRate));
   }
 }
 
@@ -60,7 +62,7 @@ struct Test : AudioIO, Listener {
   size_t pos = 0;
   double noise = 0.05;
   bool match = true;
-  int speed = 0, reports = 0;
+  int speed = 0, reports = 0, width = 0;
   std::string rx, log;
   std::mt19937 gen{7};
   std::normal_distribution<float> dist{0, 1};
@@ -78,6 +80,7 @@ struct Test : AudioIO, Listener {
   void OnText(Text k, const std::string &s) {
     if (k == Text::kRx) rx += s;
   }
+  void OnBandwidth(int w) { width = w; }
   void OnCwSpeed(int w) {
     speed = w;
     char s[40];
@@ -97,6 +100,7 @@ int main(int argc, char **argv) {
   if (argc > 4) t.match = atoi(argv[4]) != 0;
   const double second = argc > 5 ? atof(argv[5]) : 0;
   if (argc > 6) level = atof(argv[6]);
+  if (argc > 7) tone += atof(argv[7]);
 
   Key(2, false);
   if (!wpm)
@@ -123,12 +127,18 @@ int main(int argc, char **argv) {
   Run();
 
   const double want = second ? second : wpm;
-  const bool ok = want ? fabs(t.speed - want) <= (want < 40 ? 1 : 0.1 * want)
-                       : t.reports == 0;
-  printf("%s sent %g%s%s own %g noise %g match %d level %g ->%s\n     %.100s\n",
-         ok ? "PASS" : "FAIL", wpm, second ? "," : "", second ? argv[5] : "",
-         own, t.noise, t.match, level, t.log.empty() ? " none" : t.log.c_str(),
-         t.rx.c_str());
+  // The app draws the width of the filter.
+  const bool fits = t.width == CwFilterWidth(progdefaults.CWspeed);
+  const bool ok =
+      fits && (want ? fabs(t.speed - want) <= (want < 40 ? 1 : 0.1 * want)
+                    : t.reports == 0);
+  printf(
+      "%s sent %g%s%s own %g noise %g match %d level %g tone %g width %d "
+      "->%s\n     "
+      "%.100s\n",
+      ok ? "PASS" : "FAIL", wpm, second ? "," : "", second ? argv[5] : "", own,
+      t.noise, t.match, level, tone, t.width,
+      t.log.empty() ? " none" : t.log.c_str(), t.rx.c_str());
   fflush(stdout);
   _Exit(!ok);
 }

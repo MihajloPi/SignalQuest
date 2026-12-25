@@ -41,7 +41,7 @@ struct Store : headless::Listener {
   std::deque<Run> text;
   size_t text_bytes = 0;
   // Signal strength from 0 to 255, drawn with the colors of `palette`
-  std::vector<uint8_t> wf = std::vector<uint8_t>(FD_WF_WIDTH * FD_WF_HEIGHT);
+  std::vector<uint8_t> wf = std::vector<uint8_t>(FD_WF_HZ * FD_WF_HEIGHT);
   uint8_t palette[256][4];  // RGBA
   int wf_top = 0;           // ring buffer row holding the newest line
   double floor_db = -60;
@@ -135,13 +135,14 @@ struct Store : headless::Listener {
   }
 
   void OnSpectrum(const std::vector<double> &pwr, double peak) {
-    static float db[FD_WF_WIDTH], sorted[FD_WF_WIDTH];
-    const int step = pwr.size() / FD_WF_WIDTH;
-    for (int x = 0; x < FD_WF_WIDTH; x++) {
-      double p = 1e-14;
-      for (int i = 0; i < step; i++) p = std::max(p, pwr[x * step + i]);
-      db[x] = 10 * log10(p);
-    }
+    // The levels for the brightness are those of the whole waterfall, where a
+    // pixel is the strongest of its frequencies.
+    static float fine[FD_WF_HZ], db[FD_WF_WIDTH], sorted[FD_WF_WIDTH];
+    const int step = FD_WF_HZ / FD_WF_WIDTH;
+    for (int i = 0; i < FD_WF_HZ; i++)
+      fine[i] = 10 * log10(std::max(1e-14, i < (int)pwr.size() ? pwr[i] : 0));
+    for (int x = 0; x < FD_WF_WIDTH; x++)
+      db[x] = *std::max_element(fine + x * step, fine + (x + 1) * step);
     std::lock_guard<std::mutex> l(m);
     double bottom;
     if (st.state >= (int)headless::State::kTransmitting) {
@@ -159,10 +160,10 @@ struct Store : headless::Listener {
     }
 
     wf_top = (wf_top + FD_WF_HEIGHT - 1) % FD_WF_HEIGHT;
-    uint8_t *p = &wf[wf_top * FD_WF_WIDTH];
-    for (int x = 0; x < FD_WF_WIDTH; x++) {
-      const double v = (db[x] - bottom + 3) / 45;
-      p[x] = std::lround(255 * std::clamp(v, 0.0, 1.0));
+    uint8_t *p = &wf[wf_top * FD_WF_HZ];
+    for (int i = 0; i < FD_WF_HZ; i++) {
+      const double v = (fine[i] - bottom + 3) / 45;
+      p[i] = std::lround(255 * std::clamp(v, 0.0, 1.0));
     }
     st.peak = peak;
     st.waterfall_seq++;
@@ -355,6 +356,8 @@ API int32_t FdSetOption(const char *name, double v) {
     f = [=] { progdefaults.TransmitRSid = v != 0; };
   else if (n == "cw_wpm")
     f = [=] { progdefaults.CWspeed = std::min(100.0, std::max(5.0, v)); };
+  else if (n == "cw_search")
+    f = [=] { headless::SetCwSearch(v); };
   else if (n == "kgstv_scale")
     f = [=] { headless::KgstvModem::SetScale((int)v); };
   else if (n == "rtty_baud" || n == "rtty_shift" || n == "rtty_bits") {
@@ -398,13 +401,21 @@ API int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind) {
   return n;
 }
 
-API int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows) {
+API int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows, double first_hz,
+                           double hz_per_pixel) {
+  // The frequencies of each pixel, at least one
+  int from[FD_WF_WIDTH], to[FD_WF_WIDTH];
+  for (int x = 0; x < FD_WF_WIDTH; x++) {
+    from[x] = std::clamp((int)(first_hz + x * hz_per_pixel), 0, FD_WF_HZ - 1);
+    to[x] = std::clamp((int)(first_hz + (x + 1) * hz_per_pixel), from[x] + 1,
+                       FD_WF_HZ);
+  }
   std::lock_guard<std::mutex> l(store.m);
   for (int row = 0; row < std::min(rows, FD_WF_HEIGHT); row++) {
     const uint8_t *p =
-        &store.wf[(store.wf_top + row) % FD_WF_HEIGHT * FD_WF_WIDTH];
+        &store.wf[(store.wf_top + row) % FD_WF_HEIGHT * FD_WF_HZ];
     for (int x = 0; x < FD_WF_WIDTH; x++, rgba += 4)
-      memcpy(rgba, store.palette[p[x]], 4);
+      memcpy(rgba, store.palette[*std::max_element(p + from[x], p + to[x])], 4);
   }
   return store.st.waterfall_seq;
 }

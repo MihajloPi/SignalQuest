@@ -1,6 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -86,51 +87,144 @@ class _PixelViewState extends State<PixelView> {
   );
 }
 
-/// Waterfall with a frequency scale. Tap or drag to tune.
-class WaterfallView extends StatelessWidget {
+/// Waterfall with a frequency scale. Tap or drag to tune; two fingers or the
+/// button zoom.
+class WaterfallView extends StatefulWidget {
   const WaterfallView({super.key, required this.controller});
   final Controller controller;
 
-  static const _span = waterfallWidth * hzPerPixel;
+  @override
+  State<WaterfallView> createState() => _WaterfallViewState();
+}
+
+class _WaterfallViewState extends State<WaterfallView> {
+  Controller get _c => widget.controller;
+  WaterfallImage get _image => _c.waterfall;
+
+  int _fingers = 0;
+
+  /// Two fingers were down. The last one to leave does not tune.
+  bool _pinched = false;
+  WaterfallRange _start = WaterfallRange.all;
+  double _startHz = 0;
+
+  double _hz(Offset p, WaterfallRange range) {
+    final width = context.size!.width;
+    return range.first + (p.dx / width).clamp(0, 1) * range.span;
+  }
+
+  void _tune(Offset p) {
+    if (!_pinched) _c.tune(_hz(p, _image.range));
+  }
+
+  void _scaleStart(ScaleStartDetails d) {
+    _start = _image.range;
+    _startHz = _hz(d.localFocalPoint, _start);
+  }
+
+  void _scaleUpdate(ScaleUpdateDetails d) {
+    if (d.pointerCount < 2) return _tune(d.localFocalPoint);
+    // The frequency between the fingers stays there.
+    final span = (_start.span / d.scale).clamp(
+      waterfallHz / WaterfallRange.maxZoom,
+      waterfallHz,
+    );
+    final part = d.localFocalPoint.dx / context.size!.width;
+    _image.range = WaterfallRange.around(_startHz + (0.5 - part) * span, span);
+  }
+
+  /// To the next of 1, 2, 4 and 8 times, then back to all.
+  void _zoom() {
+    var zoom = 1.0;
+    while (zoom <= _image.range.zoom + 0.01) {
+      zoom *= 2;
+    }
+    if (zoom > WaterfallRange.maxZoom) zoom = 1;
+    _image.range = WaterfallRange.around(
+      _c.status.frequency,
+      waterfallHz / zoom,
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      void tune(Offset p) => controller.engine.setFrequency(
-        (p.dx / box.maxWidth * _span).clamp(0, _span),
-      );
-      return Semantics(
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Semantics(
         label: 'Waterfall, tap to tune',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => tune(d.localPosition),
-          onHorizontalDragUpdate: (d) => tune(d.localPosition),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Color(0xFF000018)),
-              RepaintBoundary(
-                child: CustomPaint(painter: _RowsPainter(controller.waterfall)),
-              ),
-              const RepaintBoundary(
-                child: CustomPaint(painter: _ScalePainter()),
-              ),
-              ListenableBuilder(
-                listenable: Listenable.merge([controller, controller.live]),
-                builder: (context, _) => CustomPaint(
-                  painter: _MarkerPainter(
-                    controller.status.frequency,
-                    controller.status.bandwidth.toDouble(),
-                    controller.transmitting,
+        child: Listener(
+          onPointerDown: (_) {
+            if (++_fingers > 1) _pinched = true;
+          },
+          onPointerUp: (_) => _lift(),
+          onPointerCancel: (_) => _lift(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _tune(d.localPosition),
+            onScaleStart: _scaleStart,
+            onScaleUpdate: _scaleUpdate,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF000018)),
+                RepaintBoundary(
+                  child: CustomPaint(painter: _RowsPainter(_image)),
+                ),
+                RepaintBoundary(
+                  child: ListenableBuilder(
+                    listenable: _image,
+                    builder: (context, _) =>
+                        CustomPaint(painter: _ScalePainter(_image.range)),
                   ),
                 ),
-              ),
-            ],
+                ListenableBuilder(
+                  listenable: Listenable.merge([_c, _c.live, _image]),
+                  builder: (context, _) => CustomPaint(
+                    painter: _MarkerPainter(
+                      _image.range,
+                      _c.status.frequency,
+                      _c.status.bandwidth.toDouble(),
+                      _c.transmitting,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      );
-    },
+      ),
+      Align(
+        alignment: Alignment.bottomRight,
+        child: ListenableBuilder(
+          listenable: _image,
+          builder: (context, _) {
+            final zoom = _image.range.zoom;
+            final text = zoom.toStringAsFixed(
+              (zoom - zoom.round()).abs() < 0.05 ? 0 : 1,
+            );
+            return TextButton.icon(
+              key: const Key('zoom'),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: Colors.black54,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _zoom,
+              icon: const Icon(Icons.zoom_in, size: 18),
+              label: Text('$text×', semanticsLabel: 'Zoom $text times'),
+            );
+          },
+        ),
+      ),
+    ],
   );
+
+  void _lift() {
+    if (--_fingers > 0) return;
+    _fingers = 0;
+    // After the gestures of this touch
+    scheduleMicrotask(() => _pinched = false);
+  }
 }
 
 class _RowsPainter extends CustomPainter {
@@ -145,15 +239,17 @@ class _RowsPainter extends CustomPainter {
 }
 
 class _MarkerPainter extends CustomPainter {
-  _MarkerPainter(this.frequency, this.bandwidth, this.transmitting);
+  _MarkerPainter(this.range, this.frequency, this.bandwidth, this.transmitting);
+  final WaterfallRange range;
   final double frequency, bandwidth;
   final bool transmitting;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final perHz = size.width / WaterfallView._span;
+    final perHz = size.width / range.span;
+    canvas.clipRect(Offset.zero & size);
     final colour = transmitting ? Colors.redAccent : Colors.lightGreenAccent;
-    final x = frequency * perHz, half = bandwidth / 2 * perHz;
+    final x = (frequency - range.first) * perHz, half = bandwidth / 2 * perHz;
 
     canvas.drawRect(
       Rect.fromLTRB(x - half, 0, x + half, size.height),
@@ -169,6 +265,7 @@ class _MarkerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarkerPainter old) =>
+      old.range != range ||
       old.frequency != frequency ||
       old.bandwidth != bandwidth ||
       old.transmitting != transmitting;
@@ -176,18 +273,30 @@ class _MarkerPainter extends CustomPainter {
 
 /// The frequencies along the top.
 class _ScalePainter extends CustomPainter {
-  const _ScalePainter();
+  const _ScalePainter(this.range);
+  final WaterfallRange range;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final perHz = size.width / WaterfallView._span;
+    final perHz = size.width / range.span;
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, 16),
       Paint()..color = Colors.black54,
     );
     final tick = Paint()..color = Colors.white70;
-    for (var hz = 500; hz < WaterfallView._span; hz += 500) {
-      final tx = hz * perHz;
+    // About six labels
+    final step = const [
+      50,
+      100,
+      200,
+      500,
+    ].firstWhere((step) => range.span / step <= 7.5);
+    for (
+      var hz = (range.first ~/ step + 1) * step;
+      hz < range.last;
+      hz += step
+    ) {
+      final tx = (hz - range.first) * perHz;
       canvas.drawLine(Offset(tx, 12), Offset(tx, 16), tick);
       final label = TextPainter(
         text: TextSpan(
@@ -201,7 +310,7 @@ class _ScalePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScalePainter old) => false;
+  bool shouldRepaint(_ScalePainter old) => old.range != range;
 }
 
 /// Feld Hell "text": every column is drawn as received, newest on the right.

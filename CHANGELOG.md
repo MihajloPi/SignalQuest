@@ -3,6 +3,10 @@
 ## Unreleased
 
 - "Support the developer" in the settings of the version from GitHub
+- CW: the marker shows the width of the filter, not that of the mode before
+- CW: the receive filter fits the speed (40 Hz at 18 WPM instead of 150 Hz), and
+  AFC finds the signal near the tapped frequency. Far fewer errors in noise
+- The waterfall zooms up to 8 times, with a button or two fingers
 - The waterfall has the Classic colors by Youssef Touil unless others were chosen
 
 ## 1.0.2 - 2026-12-25

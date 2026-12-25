@@ -107,7 +107,7 @@ class FakeEngine implements Engine {
   }
 
   @override
-  ({int total, Uint8List rgba}) waterfall(int rows) {
+  ({int total, Uint8List rgba}) waterfall(int rows, WaterfallRange range) {
     waterfallRows.add(rows);
     return (
       total: next.waterfallSeq,
@@ -1847,11 +1847,71 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the waterfall zooms, and tapping stays exact', (tester) async {
+    await launch(tester);
+    final view = find.bySemanticsLabel('Waterfall, tap to tune');
+    final box = tester.getRect(view);
+    Offset at(double part) =>
+        Offset(box.left + part * box.width, box.center.dy);
+    WaterfallRange range() => controller.waterfall.range;
+    engine.next = StatusSnapshot(
+      state: engine.next.state,
+      mode: engine.next.mode,
+      frequency: 1000,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tapAt(at(0.25));
+    await tester.pump();
+    expect(engine.calls, containsAllInOrder(['cw_search 50.0', 'freq 750']));
+
+    for (final (zoom, first) in [(2, 250.0), (4, 625.0), (8, 812.5)]) {
+      await tester.tap(find.byKey(const Key('zoom')));
+      await tester.pump();
+      expect(find.text('$zoom×'), findsOne);
+      expect(range().first, first);
+    }
+    engine.calls.clear();
+    await tester.tapAt(at(0.4));
+    await tester.pump();
+    expect(engine.calls, ['cw_search 6.25', 'freq 963']);
+
+    // A frequency from elsewhere stays visible.
+    engine.next = StatusSnapshot(
+      state: engine.next.state,
+      mode: engine.next.mode,
+      frequency: 2900,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(range().contains(2900), isTrue);
+    await tester.tap(find.byKey(const Key('zoom')));
+    await tester.pump();
+    expect(range(), WaterfallRange.all);
+
+    // Two fingers zoom without tuning.
+    engine.calls.clear();
+    final one = await tester.startGesture(at(0.45), pointer: 11);
+    final two = await tester.startGesture(at(0.55), pointer: 12);
+    for (var i = 0; i < 10; i++) {
+      await one.moveBy(Offset(-box.width * 0.02, 0));
+      await two.moveBy(Offset(box.width * 0.02, 0));
+      await tester.pump();
+    }
+    expect(range().zoom, greaterThan(2));
+    expect((range().first + range().last) / 2, closeTo(1500, 60));
+    await two.up();
+    await one.moveBy(const Offset(60, 0));
+    await one.up();
+    await tester.pump();
+    expect(engine.calls.where((call) => call.startsWith('freq')), isEmpty);
+    await finish(tester);
+  });
+
   testWidgets('the waterfall loads only new rows', (tester) async {
     // Row n has the red value n % 251; green tells the colors apart.
     var total = 0, green = 0;
     final loaded = <int>[];
-    final image = WaterfallImage((rows) {
+    final image = WaterfallImage((rows, _) {
       loaded.add(rows);
       final rgba = Uint8List(waterfallWidth * rows * 4);
       for (var row = 0; row < rows; row++) {

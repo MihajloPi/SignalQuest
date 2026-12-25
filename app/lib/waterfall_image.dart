@@ -14,8 +14,9 @@ import 'engine.dart';
 
 /// Rows that are one image. They are numbered from the first one ever received.
 class _Strip {
-  _Strip(this.start, this.end, this.image);
+  _Strip(this.start, this.end, this.range, this.image);
   final int start, end;
+  final WaterfallRange range;
   final ui.Image image;
 }
 
@@ -23,7 +24,23 @@ class _Strip {
 /// strip; the others just move down.
 class WaterfallImage extends ChangeNotifier {
   WaterfallImage(this._read);
-  final ({int total, Uint8List rgba}) Function(int rows) _read;
+  final ({int total, Uint8List rgba}) Function(int rows, WaterfallRange) _read;
+
+  WaterfallRange _range = WaterfallRange.all;
+  WaterfallRange get range => _range;
+
+  /// Until the rows are loaded again, the old ones are stretched to fit.
+  set range(WaterfallRange value) {
+    if (value == _range) return;
+    _range = value;
+    notifyListeners();
+    unawaited(update(_expected, all: true));
+  }
+
+  /// Moves the shown part if [hz] is not in it.
+  void show(double hz) {
+    if (!_range.contains(hz)) range = WaterfallRange.around(hz, _range.span);
+  }
 
   static const _stripRows = 16;
 
@@ -55,12 +72,13 @@ class WaterfallImage extends ChangeNotifier {
       start = last.end - last.start < _stripRows ? last.start : last.end;
     }
     _all = false;
+    final range = _range;
     // A few rows more, in case some arrive at this moment.
     var wanted = math.max(4, math.min(waterfallHeight, _expected - start + 4));
-    var (:total, :rgba) = _read(wanted);
+    var (:total, :rgba) = _read(wanted, range);
     if (total - wanted > start && wanted < waterfallHeight) {
       wanted = waterfallHeight;
-      (:total, :rgba) = _read(wanted);
+      (:total, :rgba) = _read(wanted, range);
     }
     start = math.max(start, total - wanted);
     final rows = total - start;
@@ -78,7 +96,7 @@ class WaterfallImage extends ChangeNotifier {
       if (old) strip.image.dispose();
       return old;
     });
-    _strips.add(_Strip(start, total, image));
+    _strips.add(_Strip(start, total, range, image));
     _total = total;
     notifyListeners();
   }
@@ -98,6 +116,7 @@ class WaterfallImage extends ChangeNotifier {
   /// Fills [size], with the newest row at the top.
   void paint(ui.Canvas canvas, ui.Size size) {
     final height = size.height / waterfallHeight;
+    final perHz = size.width / _range.span;
     // Without smooth edges there are no lines between the strips.
     final paint = ui.Paint()
       ..isAntiAlias = false
@@ -115,9 +134,9 @@ class WaterfallImage extends ChangeNotifier {
           strip.image.height.toDouble(),
         ),
         ui.Rect.fromLTRB(
-          0,
+          (strip.range.first - _range.first) * perHz,
           (_total - strip.end) * height,
-          size.width,
+          (strip.range.last - _range.first) * perHz,
           (_total - strip.start) * height,
         ),
         paint,

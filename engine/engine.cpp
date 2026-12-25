@@ -22,6 +22,7 @@
 #include "configuration.h"
 #include "contestia.h"
 #include "cw.h"
+#include "cw_afc.h"
 #include "cw_speed.h"
 #include "dominoex.h"
 #include "feld.h"
@@ -495,11 +496,30 @@ void WatchPictures(bool on) {
   picture_watch.Reset();
 }
 
-// Many modems set their bandwidth without reporting it.
+static int reported_bandwidth = -1;
+
+// Many modems set their bandwidth without reporting it, and CW tells only the
+// waterfall.
 static void ReportBandwidth() {
   const int bandwidth = active_modem->get_bandwidth();
-  if (bandwidth != wf->Bandwidth()) put_Bandwidth(bandwidth);
+  if (bandwidth != wf->Bandwidth() || bandwidth != reported_bandwidth)
+    put_Bandwidth(bandwidth);
 }
+
+static CwAfc cw_afc;
+
+/// Fits the filter to the speed, and finds the signal it is meant for.
+static void TuneCw(const double *buf, size_t n, int rate) {
+  progdefaults.CWbandwidth = CwFilterWidth(progdefaults.CWspeed);
+  if (!progStatus.afconoff) return;
+  const double now = active_modem->get_freq();
+  const double found = cw_afc.Add(buf, n, now, rate, progdefaults.CWbandwidth);
+  if (found == now) return;
+  active_modem->set_freq(found);
+  cw_afc.Accept(active_modem->get_freq());
+}
+
+void SetCwSearch(double hz) { cw_afc.SetRange(hz); }
 
 static void receive_block() {
   static float fbuf[SCBLOCKSIZE];
@@ -522,6 +542,7 @@ static void receive_block() {
     listener->OnSnr(snr_meter.Add(wf->spectrum(), wf->Carrier() - half,
                                   wf->Carrier() + half));
   }
+  if (active_modem->get_mode() == MODE_CW) TuneCw(buf, n, rate);
   active_modem->rx_process(buf, n);
   if (watch_pictures) {
     const int mode = active_modem->get_mode();
@@ -916,6 +937,7 @@ void put_freq(double f) {
 }
 void put_Bandwidth(int bw) {
   wf->Bandwidth(bw);
+  headless::reported_bandwidth = bw;
   listener->OnBandwidth(bw);
 }
 void put_cwRcvWPM(double wpm) { headless::cw_tracked = wpm; }

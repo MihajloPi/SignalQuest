@@ -14,8 +14,33 @@ import 'package:ffi/ffi.dart';
 const waterfallWidth = 750;
 const waterfallHeight = 160;
 
-/// Audio frequency covered by one waterfall pixel.
-const hzPerPixel = 4.0;
+/// The audio frequencies of the whole waterfall, from 0.
+const waterfallHz = 3000.0;
+
+/// The part of the waterfall that is shown.
+class WaterfallRange {
+  const WaterfallRange(this.first, this.span);
+
+  /// [span] Hz, as near to [center] as possible.
+  factory WaterfallRange.around(double center, double span) {
+    final s = span.clamp(waterfallHz / maxZoom, waterfallHz);
+    return WaterfallRange((center - s / 2).clamp(0, waterfallHz - s), s);
+  }
+
+  static const all = WaterfallRange(0, waterfallHz);
+  static const maxZoom = 8.0;
+
+  final double first, span;
+  double get last => first + span;
+  double get zoom => waterfallHz / span;
+  bool contains(double hz) => hz >= first && hz <= last;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WaterfallRange && other.first == first && other.span == span;
+  @override
+  int get hashCode => Object.hash(first, span);
+}
 
 enum EngineState { stopped, receiving, transmitting, tuning }
 
@@ -162,7 +187,7 @@ abstract class Engine {
 
   /// The newest rows of the waterfall as RGBA, newest first, and the number of
   /// all rows so far.
-  ({int total, Uint8List rgba}) waterfall(int rows);
+  ({int total, Uint8List rgba}) waterfall(int rows, WaterfallRange range);
 
   /// Sets 256 colors of 3 bytes, from no signal to the strongest one.
   void setWaterfallColors(Uint8List palette);
@@ -398,8 +423,8 @@ class NativeEngine implements Engine {
   late final _readRaster = _readBuf('FdReadRaster');
   late final _getWaterfall = _lib
       .lookupFunction<
-        Int32 Function(Pointer<Uint8>, Int32),
-        int Function(Pointer<Uint8>, int)
+        Int32 Function(Pointer<Uint8>, Int32, Double, Double),
+        int Function(Pointer<Uint8>, int, double, double)
       >('FdGetWaterfall');
   late final _getPicture = _pictureReader('FdGetPicture');
   late final _getSavedPicture = _pictureReader('FdGetSavedPicture');
@@ -536,8 +561,13 @@ class NativeEngine implements Engine {
   });
 
   @override
-  ({int total, Uint8List rgba}) waterfall(int rows) {
-    final total = _getWaterfall(_wf, rows);
+  ({int total, Uint8List rgba}) waterfall(int rows, WaterfallRange range) {
+    final total = _getWaterfall(
+      _wf,
+      rows,
+      range.first,
+      range.span / waterfallWidth,
+    );
     return (
       total: total,
       rgba: Uint8List.fromList(_wf.asTypedList(waterfallWidth * rows * 4)),

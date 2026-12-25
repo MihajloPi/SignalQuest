@@ -14,7 +14,8 @@
 extern "C" {
 #endif
 
-#define FD_WF_WIDTH 750  /* 0 .. 3000 Hz, 4 Hz per pixel */
+#define FD_WF_WIDTH 750  /* pixels of a row */
+#define FD_WF_HZ 3000    /* kept with 1 Hz each */
 #define FD_WF_HEIGHT 160 /* newest row first */
 
 typedef struct {
@@ -89,8 +90,10 @@ void FdGetStatus(FdStatus *out);
  * UTF-8 sequence. */
 int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind);
 /* The newest rows, up to FD_WF_HEIGHT, each of FD_WF_WIDTH * 4 bytes. Returns
- * waterfall_seq, which counts all rows, for exactly these rows. */
-int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows);
+ * waterfall_seq, which counts all rows, for exactly these rows. A pixel is the
+ * strongest of its frequencies; the first one begins at first_hz. */
+int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows, double first_hz,
+                       double hz_per_pixel);
 /* 256 colors of 3 bytes, from no signal to the strongest one */
 void FdSetWaterfallColors(const uint8_t *rgb);
 /* Feld Hell: takes whole columns of *height grey bytes; returns the count */

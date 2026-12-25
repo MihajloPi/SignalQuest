@@ -31,7 +31,8 @@ Turn off sounds and notifications on the phone, or they go on the air too.
 From top to bottom:
 
 - **Mode** (tap to change), the audio frequency, files, logbook, settings.
-- **Waterfall**: tap a signal to tune to it. It also shows your own signal while
+- **Waterfall**: tap a signal to tune to it. The button in its corner zooms 2, 4
+  and 8 times around the tuned frequency; two fingers zoom and move it. It also shows your own signal while
   you send.
 - **Level** and **Quality**. Reduce the volume of the radio if the level is at
   the right end.
@@ -102,6 +103,13 @@ Change macros in **Settings > Macros**. These tags are replaced when sending:
 
 Buttons on the main screen change the speed from 5 to 60 WPM. With **Match** on,
 the app measures the speed of the received station and sends at the same speed.
+
+### CW filter
+
+The receive filter fits the speed: 40 Hz up to 27 WPM, then 1.5 Hz for each WPM.
+Because that is narrow, **Settings > AFC** also looks for the signal near the
+frequency you tapped: up to 50 Hz away in the whole waterfall, and less when it is
+zoomed (12 Hz at 4×). Zoom in to pick one of two stations close together.
 
 ## Pictures
 

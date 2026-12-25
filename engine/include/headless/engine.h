@@ -101,6 +101,8 @@ void SetMode(int mode, int freq = 0);
 /// Indices into rtty::BAUD, rtty::SHIFT and rtty::BITS
 void SetCustomRtty(int baud, int shift, int bits);
 void SetFrequency(double);
+/// How far from the next frequency to look for the CW signal, in Hz
+void SetCwSearch(double hz);
 /// Queue text; transmission starts if necessary. With end = true the modem
 /// returns to receive when the queue is empty.
 void Transmit(const std::string &utf8, bool end);

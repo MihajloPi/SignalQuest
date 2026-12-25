@@ -152,6 +152,13 @@ class Controller extends ChangeNotifier {
   /// Changes whenever the corresponding image should be drawn again.
   late final waterfall = WaterfallImage(engine.waterfall);
 
+  /// Tunes to a frequency chosen on the waterfall. The closer it is shown, the
+  /// less the engine looks for a CW signal beside it.
+  void tune(double hz) {
+    engine.setOption('cw_search', 50 / waterfall.range.zoom);
+    engine.setFrequency(hz);
+  }
+
   /// Tells when only the level, the quality, the SNR, the frequency or
   /// [message] has changed. That happens many times a second, so the screen
   /// does not listen to it as a whole.
@@ -517,6 +524,7 @@ class Controller extends ChangeNotifier {
       notifyListeners();
     }
     if (textAdded) logChanged.notify();
+    if (status.frequency != old.frequency) waterfall.show(status.frequency);
     if (messageChanged ||
         status.frequency != old.frequency ||
         status.metric != old.metric ||
