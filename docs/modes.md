@@ -18,7 +18,7 @@
 | SCAMP | yes | yes | | Simple weak-signal text |
 | SSTV | yes | yes | yes | Analog colour pictures |
 | KG-STV | yes | yes | yes | Digital pictures and text |
-| NOAA APT, APT colour | yes | yes | yes | Pictures of any height, over FM or SSB |
+| NOAA APT, APT colour, APT wide | yes | yes | yes | Pictures of any height, over FM or SSB |
 | WEFAX | yes | no | receive | Weather charts |
 | NAVTEX, SITOR-B | yes | no | | Maritime messages |
 | WWV, Freq Analysis, Frequency Measurement Test, SSB, NULL | yes | no | | Measuring and watching |
@@ -51,6 +51,33 @@ is grey, which marks the picture as colour. The colour of
 [apt-encoder](https://github.com/tom2238/apt-encoder), which gave the idea, is another one:
 there both channels together are a position in a table of colours, so noise changes a
 colour completely. SignalQuest does not decode it as colour.
+
+"APT wide" is another addition, for black and white: the left half of the picture is in
+channel A and the right half in channel B, which makes 1818 pixels in a line.
+
+SignalQuest puts a preamble into the 16 lines before the picture. Both channels carry the
+same strip of 64 blocks, 14 values each. Two blocks are one bit: striped and black for 1,
+black and striped for 0. The stripes are 3 values wide, a tone of 693 Hz, so they arrive
+even where the carrier does not. First bit first:
+
+| Bits | Contents |
+| --- | --- |
+| 4 | 1011 |
+| 2 | 0 black and white, 1 colour, 2 wide |
+| 2 | width of the picture in quarters of the full one, less 1; it is in the middle |
+| 4 | how many lines of the preamble follow |
+| 12 | rows of the picture, 0 if it has more than 4095 |
+| 8 | CRC of the 20 bits before: polynomial 0x2F, start 0xFF |
+
+One line is enough. The receiver then knows the kind of picture, and where it begins and
+ends.
+
+The 8 lines after the picture carry the same strip as a postamble. It begins with 0100
+instead of 1011, and the 4 bits tell how many of its lines follow. A receiver that was
+turned on late learns from it what it has received, and shows the picture that way.
+
+Without either, the receiver looks at the space of channel B, and cannot tell a wide
+picture from a regular one, which look the same on the screen.
 
 The two kinds of modulation:
 

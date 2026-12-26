@@ -129,7 +129,7 @@ class AptModem : public PictureModem, private apt::Receiver::Sink {
  public:
   AptModem();
 
-  static void SetTransmitFormat(bool color);
+  static void SetTransmitFormat(apt::Format format);
   /// Sends what SSB radios let through, or else the standard signal.
   static void SetSsb(bool on);
 
@@ -145,12 +145,16 @@ class AptModem : public PictureModem, private apt::Receiver::Sink {
   double scan() const override { return transmitter_.scan(); }
   bool receiving() const override { return receiver_.receiving(); }
 
-  void PictureBegin(int width) override;
-  void PictureRow(int row, const std::vector<uint8_t>& rgb) override;
-  void PictureEnd(int rows) override;
+  void PictureBegin(const apt::Announcement& a) override;
+  void PictureRow(int row, const std::vector<uint8_t>& channels) override;
+  void PictureEnd(int rows, const apt::Announcement& a) override;
 
   apt::Receiver receiver_;
   apt::Transmitter transmitter_;
+  apt::Announcement about_;
+  // Every row, because the end can tell that it is another kind of picture.
+  std::vector<uint8_t> channels_;
+  std::vector<uint8_t> rgb_;
   int received_mode_ = -1;
 };
 

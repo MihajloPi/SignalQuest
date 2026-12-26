@@ -48,9 +48,19 @@ sender repeats only that:
 <img src="images/file.png" alt="A text file arriving on the tablet">
 <img src="images/file-missing.png" alt="The phone offers to send the missing part, and the complete file on the tablet">
 
+## APT and the looks
+
+| APT in colour, received through the air | The same picture, shown in the regular way |
+| :---: | :---: |
+| <img src="images/apt.png" width="260" alt="Spectrum, waterfall and a colour picture of flowers"> | <img src="images/apt-regular.png" width="330" alt="Brightness on the left and colours on the right, both in grey"> |
+
+Standard, Field radio, Terminal and Glass:
+
+<img src="images/looks.png" width="800" alt="The same screen in the four looks">
+
 ## Credits
 
-These also apply to the pictures and the video in the [README](../README.md).
+These also apply to the pictures and the videos in the [README](../README.md).
 
 Pictures: [the Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg),
 EUMETSAT; [the Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png),
@@ -58,8 +68,9 @@ NASA; [aurora over Eielson Air Force Base](https://commons.wikimedia.org/wiki/Fi
 United States Air Force; Hopetoun Falls by
 [Diliff](https://commons.wikimedia.org/wiki/User:Diliff),
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); a spring garden by Anita
-Martinz, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Both were cropped, got
-a callsign and were sent by radio sound. Texts: Wikipedia,
+Martinz, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/); the Eiffel Tower by Benh Lieu
+Song, public domain. They were cropped, some got a callsign, and they were sent by radio
+sound. Texts: Wikipedia,
 [Slow-scan television](https://en.wikipedia.org/wiki/Slow-scan_television) and
 [Amateur radio](https://en.wikipedia.org/wiki/Amateur_radio),
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shortened.

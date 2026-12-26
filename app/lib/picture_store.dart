@@ -32,6 +32,16 @@ class PictureRecord {
   /// The other station, or empty.
   String call;
 
+  /// Whether an APT picture is shown in color; null for other pictures.
+  bool? get inColor => name.endsWith('_color.png')
+      ? true
+      : name.endsWith('_regular.png')
+      ? false
+      : null;
+
+  /// Both channels of an APT picture, if they were kept.
+  File get channelsFile => File('${file.path}.apt');
+
   String get name => file.uri.pathSegments.last;
 
   String get description => [
@@ -112,15 +122,22 @@ class PictureStore extends ChangeNotifier {
     required bool sent,
     required String mode,
     required String call,
+    AptChannels? channels,
+    bool inColor = false,
   }) async {
     final now = DateTime.now().toUtc();
     final base =
         'SignalQuest_${sent ? 'TX' : 'RX'}_${adifDate(now)}_${adifTime(now)}';
     // The time tells pictures of the same second apart.
-    final name = '${base}_${now.millisecond.toString().padLeft(3, '0')}.png';
+    final part = now.millisecond.toString().padLeft(3, '0');
+    final view = channels == null ? '' : _suffix(color: inColor);
+    final name = '${base}_$part$view.png';
     final png = await platform.encodePng(p.rgba, p.width, p.height);
     directory.createSync(recursive: true);
     final file = File('${directory.path}/$name')..writeAsBytesSync(png);
+    if (channels != null) {
+      File('${file.path}.apt').writeAsBytesSync(channels.toFile());
+    }
     _records.insert(
       0,
       PictureRecord(file: file, sent: sent, time: now, mode: mode, call: call),
@@ -131,6 +148,36 @@ class PictureStore extends ChangeNotifier {
     _save();
     await platform.savePicture(name, png);
     return name;
+  }
+
+  static String _suffix({required bool color}) => color ? '_color' : '_regular';
+
+  /// Shows [record] in another way from now on. The gallery gets a copy.
+  Future<PictureRecord> replace(
+    PictureRecord record,
+    PictureData p, {
+    required bool color,
+  }) async {
+    final base = record.name.replaceFirst(RegExp(r'(_[a-z]+)?\.png$'), '');
+    final name = '$base${_suffix(color: color)}.png';
+    final png = await platform.encodePng(p.rgba, p.width, p.height);
+    // Deleted meanwhile, or changed already.
+    final i = _records.indexOf(record);
+    if (i < 0 || name == record.name) return record;
+    final file = File('${directory.path}/$name')..writeAsBytesSync(png);
+    final changed = PictureRecord(
+      file: file,
+      sent: record.sent,
+      time: record.time,
+      mode: record.mode,
+      call: record.call,
+    );
+    record.channelsFile.renameSync(changed.channelsFile.path);
+    _records[i] = changed;
+    _save();
+    record.file.deleteSync();
+    await platform.savePicture(name, png);
+    return changed;
   }
 
   /// SSTV stations send their callsign within seconds after the picture.
@@ -154,6 +201,8 @@ class PictureStore extends ChangeNotifier {
   }
 
   void _deleteFile(PictureRecord record) {
-    if (record.file.existsSync()) record.file.deleteSync();
+    for (final f in [record.file, record.channelsFile]) {
+      if (f.existsSync()) f.deleteSync();
+    }
   }
 }

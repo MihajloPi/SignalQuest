@@ -60,6 +60,10 @@ uint8_t *FdMakeJpeg(const uint8_t *rgba, int32_t width, int32_t height,
                     int32_t max_bytes, int32_t progressive, int32_t *info);
 void FdFreeJpeg(uint8_t *jpeg);
 void FdSetAudioDevices(int32_t input, int32_t output);
+/* Play on the left side only, for devices with several loudspeakers. */
+void FdSetOneSide(int32_t on);
+/* Whether the phone has a microphone source without processing. */
+void FdSetUnprocessed(int32_t on);
 
 void FdSetMode(int32_t mode);
 void FdSetFrequency(double hz);
@@ -105,6 +109,15 @@ void FdSetWaterfallColors(const uint8_t *rgb);
 int32_t FdReadRaster(uint8_t *buf, int32_t size, int32_t *height);
 void FdGetPicture(uint8_t *rgba, int32_t size);
 void FdGetSavedPicture(uint8_t *rgba, int32_t size);
+/* Both channels of the APT picture that arrives, or of the last complete one:
+   1818 grey pixels in a row. Returns their number, 0 for other pictures. What
+   is known about the format is written to about, for the functions below. */
+int32_t FdAptChannels(int32_t saved, uint8_t *grey, int32_t size,
+                      int32_t *about);
+/* Makes FdAptWidth() RGBA pixels in a row from them. */
+int32_t FdAptWidth(int32_t about, int32_t color);
+void FdRenderApt(const uint8_t *grey, int32_t rows, int32_t about,
+                 int32_t color, uint8_t *rgba);
 
 #ifdef __cplusplus
 }

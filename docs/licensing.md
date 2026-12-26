@@ -37,6 +37,9 @@ also give them the source code of that version under the same licence.
 | [Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg), EUMETSAT | Screenshots in `docs/images/`, not in the app | Free use with attribution | Named in [screenshots.md](screenshots.md#credits) |
 | [Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png), NASA, and [aurora](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg), United States Air Force | Screenshots in `docs/images/`, not in the app | Public domain | Named in [screenshots.md](screenshots.md#credits) |
 | Texts of Wikipedia | The same screenshots | CC BY-SA 4.0 | Named in [screenshots.md](screenshots.md#credits) |
+| Photos of a [spring garden](https://creativecommons.org/licenses/by/2.0/) by Anita Martinz, of the Eiffel Tower by Benh Lieu Song and of [Hopetoun Falls](https://creativecommons.org/licenses/by-sa/3.0/) by Diliff | Screenshots in `docs/images/` and videos in `docs/video/`, not in the app | CC BY 2.0, public domain, CC BY-SA 3.0 | Named in [screenshots.md](screenshots.md#credits) |
+| Roboto font, Google | Titles in the videos in `docs/video/`, not in the app | Apache-2.0 | |
+| Music of the video `signalquest-1.1.0.mp4` | Calculated by `tools/make_music.py`, without recordings of others | GPL-3.0-or-later, as SignalQuest | |
 | [Natural Earth](https://www.naturalearthdata.com) map | `app/assets/world.txt` | public domain | [notice](../app/assets/licenses/data.txt) |
 
 tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
@@ -53,12 +56,15 @@ contributors, under the GPL, version 3 or later. Every source file names its
 licence in an `SPDX-License-Identifier` line or a copyright notice; files that
 name none are under the GPL, version 3 or later, too.
 
+Ideas, but no code, came from [apt-encoder](https://github.com/tom2238/apt-encoder)
+(GPL-2.0): sending colours with APT. How SignalQuest does it is its own.
+
 ## What must be in place to publish
 
 | Requirement | Reason | Status |
 | --- | --- | --- |
 | Full GPL text with the source | GPL section 4 | `LICENSE` |
-| Source of every published APK available to everyone who can get the APK | GPL section 6 | The repository is private: give the source of that version to everybody who gets the APK |
+| Source of every published APK available to everyone who can get the APK | GPL section 6 | The repository is public, and each release has the tag of its source |
 | Licences and copyright notices inside the app | GPL, LGPL, BSD, MIT, Apache | Settings > SignalQuest |
 | "No warranty" and "free software" shown in the app | GPL section 5d | Settings > SignalQuest |
 | Statement that fldigi and MMSSTV were changed, and when | GPL and LGPL | Below |
@@ -66,9 +72,9 @@ name none are under the GPL, version 3 or later, too.
 | Not including OpenWeather's icons: no clear licence was found, so the app downloads them | Copyright | Kept on the phone only |
 | Naming OpenWeather where its data is used | OpenWeather's terms (ODbL) | In the app; check the terms of your plan |
 
-If the repository is private, you must still give the source to everybody who
-receives the APK. Publishing in a store does not change these duties, and no
-extra terms may restrict them.
+If you give away a changed version, you have the same duties, even if your repository
+is private. Publishing in a store does not change them, and no extra terms may
+restrict them.
 
 Not needed: a licence from the authors of the modes. fldigi, MMSSTV and Open
 KG-STV already allow this use under the conditions above.

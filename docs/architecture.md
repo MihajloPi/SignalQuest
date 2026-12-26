@@ -4,7 +4,7 @@
     engine/    C++ around the modems: audio, pictures, C interface
     fldigi/    the modem sources of fldigi 4.2.13, only the files needed
     docs/      documentation
-    tools/     scripts that make data files and icons
+    tools/     scripts that make data files, icons and music
 
 ## From the microphone to the screen
 
@@ -36,6 +36,7 @@ queues several times a second.
 | `cw_afc.h` | Width of the CW filter, and finding the CW signal |
 | `cw_memory.h` | Decoding the beginning of a CW station again |
 | `dsp/sound_spectrum.cpp` | The spectrum for the waterfall, from the 48 kHz of the sound card |
+| `dsp/channel_picker.h` | Takes the better one of two microphones |
 | `dsp/` | Array math with VOLK, or plain C++ without it; see [Performance](performance.md) |
 | `zeroed_memory.cpp` | New objects start as zeros, because several modems read unset members |
 | `platform_stubs.cpp`, `include/` | Replace fldigi's windows |

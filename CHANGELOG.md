@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.0 - 2026-12-26
+
+- APT: a preamble before the picture tells the receiver whether it is in colour, how wide
+  it is and where it begins and ends. Narrow pictures arrive without black margins. A
+  postamble tells the same to receivers that missed the beginning
+- APT: received pictures can be shown in colour or in the regular way, also later
+- APT wide: black and white pictures with twice the width, 1818 pixels
+- APT is received with a weak carrier and in noisy rooms. Colour pictures were taken for
+  black and white ones there, and parts were lost
+- APT: where the echoes of a room weaken one sideband, pictures no longer lose their
+  colours or become pure black and white
+- APT: a received picture no longer changes the kind that you chose for sending
+- Tablets play on one side only: the sounds of both sides cancelled the APT carrier
+- Phones show the spectrum above the waterfall
+- The zoom button of the waterfall stops at 8 times instead of starting again
+- APT: the first lines of a picture are no longer too pale
+- Phones without an unprocessed microphone source (for example Samsung A52): their
+  noise suppression no longer removes parts of the signal
+- Phones with two microphones: the better one is used. Android mixed both, and some
+  frequencies cancelled each other
+
 ## 1.0.7 - 2026-12-26
 
 - APT, the picture mode of the NOAA weather satellites: receives and sends, in black

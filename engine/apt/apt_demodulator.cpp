@@ -11,8 +11,9 @@
 namespace apt {
 namespace {
 
-constexpr int kTaps = 127;
-constexpr double kCutoffHz = 2350;
+// A sideband is 2080 Hz wide. What is below it is the hum of a room.
+constexpr int kTaps = 255;
+constexpr double kCutoffHz = 2130;
 constexpr double kCarrier = 2 * M_PI * kCarrierHz / kSampleRate;
 // The carrier for SSB is lower, and radios can be mistuned. Between signals the
 // oscillator waits in the middle.
@@ -28,6 +29,11 @@ constexpr double kTurnSmoothing = 0.02;  // 0.15 seconds
 constexpr double kTurnGain = 0.007;
 // A larger error cannot be corrected by the phase.
 constexpr double kLargeTurn = 2 * M_PI * 4 * kStep / kSampleRate;
+
+// The sidebands are compared where both sync patterns have their tones, 1040
+// and 832 Hz from the carrier. Low noise does not reach that far.
+constexpr double kToneHz = 936;
+constexpr float kToneMemory = 0.94;  // about 200 Hz wide
 
 double Sinc(double x) {
   return std::abs(x) < 1e-9 ? 1 : std::sin(M_PI * x) / (M_PI * x);
@@ -67,10 +73,16 @@ void Demodulator::Reset() {
   frequency_ = kMiddle;
   strength_ = power_ = 0;
   filled_ = 0;
-  sum_ = previous_ = last_sum_ = last_lower_ = last_upper_ = 0;
+  sum_ = previous_ = last_sum_ = 0;
+  lower_tone_ = upper_tone_ = last_both_ = 0;
   turn_ = 0;
   lower_power_ = upper_power_ = 0;
   single_ = false;
+  squares_ = 0;
+  norms_ = 0;
+  square_ = mean_ = 0;
+  norm_ = coherent_ = total_ = 0;
+  synchronous_ = false;
 }
 
 double Demodulator::offset_hz() const {
@@ -78,7 +90,10 @@ double Demodulator::offset_hz() const {
 }
 
 void Demodulator::Process(const double* samples, int count,
-                          std::vector<float>* out) {
+                          std::vector<float>* out,
+                          std::vector<float>* envelope) {
+  const std::complex<float> tone_turn = std::polar(
+      kToneMemory, static_cast<float>(2 * M_PI * kToneHz / kSampleRate));
   while (count > 0) {
     const int size = std::min(count, kStep - filled_);
     std::copy(samples, samples + size, input_.begin());
@@ -90,14 +105,20 @@ void Demodulator::Process(const double* samples, int count,
           dsp::DotProduct(&mixed_[i], both_taps_.data(), kTaps);
       const std::complex<float> lower =
           dsp::DotProduct(&mixed_[i], lower_taps_.data(), kTaps);
-      const std::complex<float> upper = both - lower;
-      lower_power_ += std::norm(lower - last_lower_);
-      upper_power_ += std::norm(upper - last_upper_);
-      last_lower_ = lower;
-      last_upper_ = upper;
+      // The difference removes the carrier.
+      lower_tone_ = lower_tone_ * std::conj(tone_turn) + both - last_both_;
+      upper_tone_ = upper_tone_ * tone_turn + both - last_both_;
+      last_both_ = both;
+      lower_power_ += std::norm(lower_tone_);
+      upper_power_ += std::norm(upper_tone_);
       sum_ += both;
-      out->push_back(single_ ? std::max(0.0f, 2 * lower.real())
-                             : std::abs(both));
+      squares_ += both * both;
+      norms_ += std::norm(both);
+      const float size_now = std::abs(both);
+      envelope->push_back(size_now);
+      out->push_back(single_        ? std::max(0.0f, 2 * lower.real())
+                     : synchronous_ ? both.real()
+                                    : size_now);
     }
     samples += size;
     count -= size;
@@ -106,6 +127,7 @@ void Demodulator::Process(const double* samples, int count,
       filled_ = 0;
       // Two steps, so that only what is near the carrier counts. Even SSB
       // radios let that through on both of its sides.
+      JudgeSidebands();
       FollowCarrier(sum_ + previous_);
       CompareSidebands();
       previous_ = sum_;
@@ -126,6 +148,23 @@ void Demodulator::FollowCarrier(std::complex<float> sum) {
            (std::complex<double>(sum * std::conj(last_sum_)) - turn_);
   power_ += kTurnSmoothing * (size * size - power_);
   last_sum_ = sum;
+  if (synchronous_) {
+    // The square of both sidebands together has twice the phase of the carrier.
+    // Dark parts say little about it.
+    const double error =
+        std::arg(square_) / 2 * std::min(1.0, norm_ / std::max(1e-30, total_));
+    frequency_ += kFrequencyGain * error;
+    frequency_ = std::min(kHighest, std::max(kLowest, frequency_));
+    std::complex<double> turn = std::polar(1.0, -kPhaseGain * error);
+    // That leaves two possibilities. The rest of the carrier decides.
+    if (mean_.real() < 0) {
+      turn = -turn;
+      mean_ = -mean_;
+    }
+    phase_ *= std::complex<float>(turn);
+    square_ *= turn * turn;
+    return;
+  }
   if (std::abs(turn_) < 0.5 * power_) {  // only noise
     frequency_ += 0.01 * (kMiddle - frequency_);
     return;
@@ -142,10 +181,26 @@ void Demodulator::FollowCarrier(std::complex<float> sum) {
   frequency_ = std::min(kHighest, std::max(kLowest, frequency_));
 }
 
+void Demodulator::JudgeSidebands() {
+  square_ += 0.05 * (std::complex<double>(squares_) - square_);
+  norm_ += 0.05 * (norms_ - norm_);
+  // About a second. If this changed within a line, the line would be lost.
+  constexpr double kSlow = 0.003;
+  coherent_ += kSlow * (std::abs(square_) - coherent_);
+  total_ += kSlow * (norms_ - total_);
+  mean_ += kSlow * (std::complex<double>(sum_) - mean_);
+  squares_ = 0;
+  norms_ = 0;
+  // 1 for a signal that is only brighter and darker, 0 for noise.
+  const double order = coherent_ / std::max(1e-30, total_);
+  if (order > 0.7 && !single_) synchronous_ = true;
+  if (order < 0.5 || single_) synchronous_ = false;
+}
+
 void Demodulator::CompareSidebands() {
-  // Noise has both, too. A part of the upper one only distorts the picture.
-  if (upper_power_ < 0.5 * lower_power_) single_ = true;
-  if (upper_power_ > 0.7 * lower_power_) single_ = false;
+  // Noise has both, too. A room can weaken one of them.
+  if (upper_power_ < 0.15 * lower_power_) single_ = true;
+  if (upper_power_ > 0.3 * lower_power_) single_ = false;
   lower_power_ *= 0.99;  // for 0.3 seconds
   upper_power_ *= 0.99;
 }

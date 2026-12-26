@@ -377,6 +377,15 @@ class _PictureModeViewState extends State<PictureModeView> {
                   },
                 ),
               ),
+              if (c.aptInColor case final color?)
+                Positioned(
+                  top: 4,
+                  left: 4,
+                  child: AptColorSwitch(
+                    color: color,
+                    onChanged: (v) => c.aptInColor = v,
+                  ),
+                ),
               Positioned(
                 top: 4,
                 right: 4,

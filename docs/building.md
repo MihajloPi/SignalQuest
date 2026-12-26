@@ -77,6 +77,7 @@ To run one on a phone, build with the NDK's toolchain file and copy it to
 
 `tools/make_cities.py` makes the city list from GeoNames,
 `tools/make_regions.py` the list of countries, states and counties, and
-`tools/make_icons.py` the icons from the logo. `app/assets/world.txt` holds the
+`tools/make_icons.py` the icons from the logo. `tools/make_music.py` makes the music of the
+video. `app/assets/world.txt` holds the
 land outlines (`L`) and borders of Natural Earth's 1:110m map, as longitude and
 latitude.

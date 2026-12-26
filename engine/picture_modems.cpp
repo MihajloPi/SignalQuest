@@ -42,7 +42,7 @@ int sstv_format = 0;
 bool kgstv_four_level = false;
 bool kgstv_fec = false;
 int kgstv_scale = 10;
-bool apt_color = false;
+apt::Format apt_format = apt::Format::kMono;
 bool apt_ssb = false;
 sstv::Detector detector = sstv::Detector::kHilbert;
 bool differentiator = false;
@@ -312,7 +312,7 @@ AptModem::AptModem()
                    apt::kWordsPerSecond),
       receiver_(this) {}
 
-void AptModem::SetTransmitFormat(bool color) { apt_color = color; }
+void AptModem::SetTransmitFormat(apt::Format format) { apt_format = format; }
 
 void AptModem::SetSsb(bool on) { apt_ssb = on; }
 
@@ -328,7 +328,7 @@ void AptModem::rx_init() {
 
 void AptModem::tx_init() {
   receiver_.Reset();
-  transmitter_.Start(std::move(picture_), apt_color, apt_ssb);
+  transmitter_.Start(std::move(picture_), apt_format, apt_ssb);
   picture_.clear();
 }
 
@@ -341,19 +341,38 @@ int AptModem::Generate(double* samples, int count) {
   return transmitter_.Read(samples, count);
 }
 
-void AptModem::PictureBegin(int width) {
-  const bool color = width == apt::kChannelWidth;
-  received_mode_ = MODE_APT + color * kVariantStep;
+void AptModem::PictureBegin(const apt::Announcement& a) {
+  about_ = a;
+  channels_.clear();
+  received_mode_ = MODE_APT + static_cast<int>(a.format) * kVariantStep;
+  const bool color = a.format == apt::Format::kColor;
+  const int width = apt::RenderedWidth(a, color);
+  rgb_.resize(3 * width);
   ImageBegin(width, 1);
-  put_status(color ? "Receiving APT colour" : "Receiving APT");
+  put_status(color                            ? "Receiving APT colour"
+             : a.format == apt::Format::kWide ? "Receiving APT wide"
+                                              : "Receiving APT");
 }
 
-void AptModem::PictureRow(int row, const std::vector<uint8_t>& rgb) {
+void AptModem::PictureRow(int row, const std::vector<uint8_t>& channels) {
+  apt::RenderRow(channels.data(), about_, about_.format == apt::Format::kColor,
+                 rgb_.data());
   if (row > 0) ImageResize(row + 1);
-  ImageBlock(row * rgb.size(), rgb.data(), rgb.size());
+  ImageBlock(row * rgb_.size(), rgb_.data(), rgb_.size());
+  ImageChannels(row, channels, about_);
+  channels_.insert(channels_.end(), channels.begin(), channels.end());
 }
 
-void AptModem::PictureEnd(int rows) {
+void AptModem::PictureEnd(int rows, const apt::Announcement& a) {
+  if (!(a == about_)) {
+    const std::vector<uint8_t> channels = std::move(channels_);
+    const auto begin = channels.begin();
+    constexpr int kRow = 2 * apt::kChannelWidth;
+    PictureBegin(a);
+    for (int row = 0; row < rows; ++row) {
+      PictureRow(row, {begin + row * kRow, begin + (row + 1) * kRow});
+    }
+  }
   put_status("End of picture");
   // Shorter ones are not worth keeping.
   if (rows < kMinAptRows) return;
@@ -365,10 +384,9 @@ PictureWatch::PictureWatch() {
   int error;
   for (Branch& branch : branches_) {
     // The other one weakens what is above 3.2 kHz.
-    branch.resampler =
-        src_new(branch.mode == MODE_APT ? SRC_SINC_MEDIUM_QUALITY
-                                        : SRC_SINC_FASTEST,
-                1, &error);
+    branch.resampler = src_new(
+        branch.mode == MODE_APT ? SRC_SINC_MEDIUM_QUALITY : SRC_SINC_FASTEST, 1,
+        &error);
   }
 }
 

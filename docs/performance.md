@@ -113,8 +113,8 @@ Milliseconds of one fast core for each second of sound:
 | | Redmi Note 13 Pro 5G | Xiaomi Pad 6 |
 | --- | --- | --- |
 | Spectrum of 48,000 points, 15.6 times a second | 4.0 | 2.8 |
-| APT, receiving a picture | 2.2 | not measured |
-| APT, searching for one | 10.9 | not measured |
+| APT, receiving a picture | 3.6 | 2.7 |
+| APT, searching for one | 19.2 | 16.5 |
 
 ## Where VOLK is used
 
@@ -127,6 +127,8 @@ Milliseconds of one fast core for each second of sound:
 - APT (`apt/apt_demodulator.h`): `volk_32fc_s32fc_x2_rotator2_32fc`,
   `volk_32fc_x2_dot_prod_32fc` and `volk_32fc_32f_dot_prod_32fc`, and
   `volk_32f_x2_dot_prod_32f` for sending
+- Choosing the better microphone (`dsp/channel_picker.h`):
+  `volk_32fc_deinterleave_32f_x2` and `volk_32f_x2_dot_prod_32f`
 - `engine/dsp/decimating_fir.h`, a filter for complex samples that keeps one of
   every few: `volk_32fc_32f_dot_prod_32fc`. No mode uses it yet.
 

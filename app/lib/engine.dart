@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -138,6 +139,45 @@ class PictureData {
   }
 }
 
+/// Both channels of a received APT picture as they arrived, so that it can be
+/// shown in color or with the channels side by side.
+class AptChannels {
+  const AptChannels(this.grey, this.about);
+
+  /// Pixels in a row: 909 of channel A, then as many of channel B.
+  static const rowWidth = 1818;
+
+  final Uint8List grey;
+
+  /// The format and, if the sender announced it, the width.
+  final int about;
+
+  bool get isColor => about & 15 == 1;
+  int get height => grey.length ~/ rowWidth;
+
+  AptChannels from(int row) =>
+      AptChannels(Uint8List.sublistView(grey, row * rowWidth), about);
+
+  static const _header = 'SQAPT1\n';
+
+  Uint8List toFile() => Uint8List.fromList([
+    ...ascii.encode(_header),
+    about,
+    ...gzip.encode(grey),
+  ]);
+
+  /// Throws a [FormatException] if it is something else.
+  static AptChannels fromFile(Uint8List bytes) {
+    if (bytes.length <= _header.length ||
+        ascii.decode(bytes.sublist(0, _header.length), allowInvalid: true) !=
+            _header) {
+      throw const FormatException('Not a file with APT channels');
+    }
+    final grey = gzip.decode(bytes.sublist(_header.length + 1));
+    return AptChannels(Uint8List.fromList(grey), bytes[_header.length]);
+  }
+}
+
 /// Stands for a picture in the text of a radiogram.
 const pictureMark = '\x05';
 
@@ -217,6 +257,12 @@ abstract class Engine {
   void start(int input, int output);
   void stop();
   void setAudioDevices(int input, int output);
+
+  /// Play on the left side only, for devices with several loudspeakers.
+  void setOneSide({required bool on});
+
+  /// Whether the phone has a microphone source without processing.
+  void setUnprocessed({required bool on});
   void setMode(int id);
   void setFrequency(double hz);
   void setCallsign(String call);
@@ -259,6 +305,11 @@ abstract class Engine {
 
   /// The last complete fax.
   Uint8List savedPicture(int width, int height);
+
+  /// Of the APT picture that arrives, or with [saved] of the last complete
+  /// one; null for other pictures.
+  AptChannels? aptChannels({required bool saved});
+  PictureData renderApt(AptChannels channels, {required bool color});
 
   /// Makes a JPEG file of at most [maxBytes], if necessary smaller in width
   /// and height; null if that fails.
@@ -437,6 +488,8 @@ class NativeEngine implements Engine {
   late final _stop = _void('FdStop');
   late final _setAudio = _voidInt2('FdSetAudioDevices');
   late final _setMode = _voidInt('FdSetMode');
+  late final _setOneSide = _voidInt('FdSetOneSide');
+  late final _setUnprocessed = _voidInt('FdSetUnprocessed');
   late final _setFrequency = _lib
       .lookupFunction<Void Function(Double), void Function(double)>(
         'FdSetFrequency',
@@ -492,6 +545,20 @@ class NativeEngine implements Engine {
         Void Function(Pointer<Uint8>, Double, Double),
         void Function(Pointer<Uint8>, double, double)
       >('FdGetSpectrum');
+  late final _aptChannels = _lib
+      .lookupFunction<
+        Int32 Function(Int32, Pointer<Uint8>, Int32, Pointer<Int32>),
+        int Function(int, Pointer<Uint8>, int, Pointer<Int32>)
+      >('FdAptChannels');
+  late final _renderApt = _lib
+      .lookupFunction<
+        Void Function(Pointer<Uint8>, Int32, Int32, Int32, Pointer<Uint8>),
+        void Function(Pointer<Uint8>, int, int, int, Pointer<Uint8>)
+      >('FdRenderApt');
+  late final _aptWidth = _lib
+      .lookupFunction<Int32 Function(Int32, Int32), int Function(int, int)>(
+        'FdAptWidth',
+      );
   late final _getPicture = _pictureReader('FdGetPicture');
   late final _getSavedPicture = _pictureReader('FdGetSavedPicture');
 
@@ -513,6 +580,11 @@ class NativeEngine implements Engine {
   void stop() => _stop();
   @override
   void setAudioDevices(int input, int output) => _setAudio(input, output);
+  @override
+  void setOneSide({required bool on}) => _setOneSide(on ? 1 : 0);
+
+  @override
+  void setUnprocessed({required bool on}) => _setUnprocessed(on ? 1 : 0);
   @override
   void setMode(int id) => _setMode(id);
   @override
@@ -661,6 +733,38 @@ class NativeEngine implements Engine {
   @override
   Uint8List savedPicture(int width, int height) =>
       _read(_getSavedPicture, width, height);
+
+  @override
+  AptChannels? aptChannels({required bool saved}) => using((a) {
+    final which = saved ? 1 : 0;
+    final about = a<Int32>();
+    final size = _aptChannels(which, nullptr, 0, about);
+    if (size == 0) return null;
+    final p = a<Uint8>(size);
+    // The receiver may have begun another picture meanwhile.
+    final now = _aptChannels(which, p, size, about);
+    if (now == 0) return null;
+    return AptChannels(
+      Uint8List.fromList(p.asTypedList(now < size ? now : size)),
+      about.value,
+    );
+  });
+
+  @override
+  PictureData renderApt(AptChannels channels, {required bool color}) =>
+      using((a) {
+        final AptChannels(:grey, :height, :about) = channels;
+        final width = _aptWidth(about, color ? 1 : 0);
+        final from = a<Uint8>(grey.length);
+        from.asTypedList(grey.length).setAll(0, grey);
+        final to = a<Uint8>(width * height * 4);
+        _renderApt(from, height, about, color ? 1 : 0, to);
+        return PictureData(
+          width,
+          height,
+          Uint8List.fromList(to.asTypedList(width * height * 4)),
+        );
+      });
 
   Uint8List _read(
     void Function(Pointer<Uint8>, int) get,

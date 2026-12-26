@@ -5,8 +5,9 @@
 <p align="center"><img src="docs/images/hero.jpg" alt="SignalQuest on a phone, sending a picture, and on a tablet, receiving a radiogram"></p>
 
 <p align="center">
-  <a href="docs/video/signalquest-teaser.mp4"><img src="docs/video/signalquest-teaser.webp" width="300" alt="Teaser: text, SSTV contact, logbook, radiogram and looks"></a><br>
-  <a href="docs/video/signalquest-teaser.mp4">Watch the teaser with sound</a> (83 s; long transmissions are sped up)
+  <a href="docs/video/signalquest-1.1.0.mp4"><img src="docs/video/signalquest-1.1.0.webp" width="720" alt="New in 1.1.0: APT in colour and wide, the spectrum on phones, SSTV and the four looks"></a><br>
+  <a href="docs/video/signalquest-1.1.0.mp4">What is new in 1.1.0, with sound</a> (64 s) ·
+  <a href="docs/video/signalquest-teaser.mp4">Tour of the app</a> (83 s). Long transmissions are sped up.
 </p>
 
 Digital modes for amateur radio on Android phones and tablets: text, pictures, radiograms
@@ -34,7 +35,8 @@ phone and a tablet, the map and the weather. The pictures and texts in them are
   reception of NAVTEX, SITOR-B, WEFAX and WWV. See [the mode list](docs/modes.md).
 - **Auto**: waits for a signal, recognizes its mode, decodes it and waits again.
 - **Pictures**: receive, edit, add callsigns and reports with layouts, send, and
-  keep them in the gallery. Received pictures also appear in the text where they
+  keep them in the gallery. APT sends them in colour, or up to 1818 pixels wide in black
+  and white. Received pictures also appear in the text where they
   arrived.
 - **Radiograms**: text with pictures in between, in MFSK.
 - **Files** up to 64 KB with Reed-Solomon error correction, in any suitable mode.
@@ -72,9 +74,11 @@ most countries.
 
 ## Known limits
 
-- There is no PTT or rig control. Use VOX on the radio or the interface.
+- Controlling a radio needs a computer with `rigctld` in the same network. Without it,
+  use VOX on the radio or the interface.
 - Not tested with a real radio, a USB audio interface or a wired headset yet.
-- Tested on one phone (Android 17) and one tablet (Android 14).
+- Tested on two phones and one tablet. Pictures in APT need a cable or a radio: through
+  loudspeaker and microphone, the echoes of a room blur them.
 
 ## Support
 

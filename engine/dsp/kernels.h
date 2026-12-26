@@ -161,6 +161,26 @@ inline void Shift(std::complex<float> *out, const std::complex<float> *in,
 #endif
 }
 
+/// The plain version, which the tests compare with.
+inline void DeinterleaveScalar(float *a, float *b,
+                               const std::complex<float> *pairs,
+                               unsigned int size) {
+  for (unsigned int i = 0; i < size; i++) {
+    a[i] = pairs[i].real();
+    b[i] = pairs[i].imag();
+  }
+}
+
+/// Separates the first and the second value of each pair.
+inline void Deinterleave(float *a, float *b, const std::complex<float> *pairs,
+                         unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  volk_32fc_deinterleave_32f_x2(a, b, pairs, size);
+#else
+  DeinterleaveScalar(a, b, pairs, size);
+#endif
+}
+
 /// out[i] = a[i] * b[i]
 inline void Multiply(double *out, const double *a, const double *b,
                      unsigned int size) {

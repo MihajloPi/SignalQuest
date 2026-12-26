@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cw_afc.h"
+#include "dsp/channel_picker.h"
 #include "dsp/decimating_fir.h"
 #include "dsp/kernels.h"
 #include "dsp/sound_spectrum.h"
@@ -141,7 +142,54 @@ static double Nanoseconds(int times, F f) {
          times;
 }
 
+// The stronger channel is taken as it is, also when the hum of a room is
+// stronger in the other one. A small difference changes nothing, and neither
+// does speech near the other microphone.
+static void TestChannelPicker() {
+  const int kRate = 48000, kBlock = 960;
+  std::mt19937 gen(3);
+  std::normal_distribution<double> dist(0, 0.001);
+  struct {
+    double left, right;
+    int channel;
+    double speech;
+  } const cases[] = {
+      {0.1, 0.01, 0, 0}, {0.03, 0.1, 1, 0}, {0.1, 0.12, 0, 0}, {0.1, 0.05, 0, 1}};
+  for (const auto &c : cases) {
+    dsp::ChannelPicker picker;
+    std::vector<float> pairs(2 * kBlock), out(kBlock);
+    bool same = true;
+    for (int block = 0; block < 500; block++) {  // 10 s
+      for (int i = 0; i < kBlock; i++) {
+        const double t = double(block * kBlock + i) / kRate;
+        const double tone = sin(2 * M_PI * 2400 * t);
+        const double hum = 0.2 * sin(2 * M_PI * 50 * t);
+        // Words of 0.8 s with pauses of 0.4 s
+        const double speech =
+            fmod(t, 1.2) < 0.8 ? c.speech * sin(2 * M_PI * 700 * t) : 0;
+        pairs[2 * i] = c.left * tone + (c.channel == 1 ? hum : 0) + dist(gen);
+        pairs[2 * i + 1] =
+            c.right * tone + (c.channel == 0 ? hum : 0) + speech + dist(gen);
+      }
+      picker.Process(pairs.data(), kBlock, kRate, out.data());
+      for (int i = 0; i < kBlock; i++)
+        same &= out[i] == pairs[2 * i + picker.channel()];
+    }
+    Check(picker.channel() == c.channel && same, "channel picker",
+          picker.channel(), c.channel);
+  }
+  for (int size = 0; size < 70; size++) {
+    std::vector<Sample> pairs(size);
+    for (Sample &s : pairs) s = Sample(dist(gen), dist(gen));
+    std::vector<float> a(size), b(size), c(size), d(size);
+    dsp::Deinterleave(a.data(), b.data(), pairs.data(), size);
+    dsp::DeinterleaveScalar(c.data(), d.data(), pairs.data(), size);
+    Check(a == c && b == d, "deinterleave", size, 0);
+  }
+}
+
 int main(int argc, char **) {
+  TestChannelPicker();
   TestCwAfc();
   TestSoundSpectrum();
   std::mt19937 gen(1);

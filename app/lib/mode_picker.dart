@@ -77,7 +77,11 @@ class _ModePickerState extends State<ModePicker> {
               segments: [
                 for (final kind in ModeKind.values)
                   if (widget.modes.any((m) => ModeKind.of(m) == kind))
-                    ButtonSegment(value: kind, label: Text(kind.label)),
+                    ButtonSegment(
+                      value: kind,
+                      // Large letters must not break a word.
+                      label: FittedBox(child: Text(kind.label, maxLines: 1)),
+                    ),
               ],
               selected: {_kind},
               onSelectionChanged: (s) => setState(() => _kind = s.single),
@@ -224,9 +228,10 @@ class _AptSettings extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Pictures can have any height. Colour is an addition; other '
-            'programs show such pictures in black and white. Both kinds of '
-            'modulation are received.',
+            'Pictures can have any height. Colour and wide are additions; '
+            'other programs show colour pictures in black and white. Wide '
+            'puts the halves of a black and white picture side by side, for '
+            'twice the width. Everything is received in any of these modes.',
           ),
         ],
       );

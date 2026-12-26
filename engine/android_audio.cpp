@@ -22,6 +22,7 @@ AndroidAudio::AndroidAudio()
       in_(0),
       out_(0),
       in_opened_id_(0),
+      in_pairs_(2 * 960),
       in_raw_(960),
       pending_pos_(0) {
   int err;
@@ -37,20 +38,28 @@ AndroidAudio::~AndroidAudio() {
 
 AAudioStream *AndroidAudio::Open(aaudio_direction_t dir) {
   const int id = dir == AAUDIO_DIRECTION_INPUT ? input_device : output_device;
-  if (dir == AAUDIO_DIRECTION_INPUT) in_opened_id_ = id;
+  const bool raw = unprocessed;
+  if (dir == AAUDIO_DIRECTION_INPUT) {
+    in_opened_id_ = id;
+    in_opened_unprocessed_ = raw;
+  }
   if (id < 0) return 0;
   AAudioStreamBuilder *b = 0;
   if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return 0;
   AAudioStreamBuilder_setDirection(b, dir);
   AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
-  AAudioStreamBuilder_setChannelCount(b, 1);
+  // Of the two channels of the input the better one is taken.
+  const bool stereo = dir == AAUDIO_DIRECTION_INPUT || one_side;
+  AAudioStreamBuilder_setChannelCount(b, stereo ? 2 : 1);
   AAudioStreamBuilder_setSampleRate(b, kDeviceRate);
   AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
   AAudioStreamBuilder_setBufferCapacityInFrames(b, kDeviceRate / 2);
   if (id) AAudioStreamBuilder_setDeviceId(b, id);
   if (dir == AAUDIO_DIRECTION_INPUT) {
     // No noise suppression or gain control: they destroy data signals
-    AAudioStreamBuilder_setInputPreset(b, AAUDIO_INPUT_PRESET_UNPROCESSED);
+    AAudioStreamBuilder_setInputPreset(
+        b, raw ? AAUDIO_INPUT_PRESET_UNPROCESSED
+               : AAUDIO_INPUT_PRESET_VOICE_RECOGNITION);
   }
 
   AAudioStream *s = 0;
@@ -58,6 +67,10 @@ AAudioStream *AndroidAudio::Open(aaudio_direction_t dir) {
   if (r != AAUDIO_OK && dir == AAUDIO_DIRECTION_INPUT) {
     AAudioStreamBuilder_setInputPreset(b,
                                        AAUDIO_INPUT_PRESET_VOICE_RECOGNITION);
+    r = AAudioStreamBuilder_openStream(b, &s);
+  }
+  if (r != AAUDIO_OK && dir == AAUDIO_DIRECTION_INPUT) {
+    AAudioStreamBuilder_setChannelCount(b, 1);
     r = AAudioStreamBuilder_openStream(b, &s);
   }
   AAudioStreamBuilder_delete(b);
@@ -74,10 +87,11 @@ AAudioStream *AndroidAudio::Open(aaudio_direction_t dir) {
     return 0;
   }
   __android_log_print(ANDROID_LOG_INFO, "fldigi",
-                      "audio %s: asked for device %d, got %d, %d Hz",
+                      "audio %s: asked for device %d, got %d, %d Hz, preset %d",
                       dir == AAUDIO_DIRECTION_INPUT ? "input" : "output", id,
                       AAudioStream_getDeviceId(s),
-                      AAudioStream_getSampleRate(s));
+                      AAudioStream_getSampleRate(s),
+                      AAudioStream_getInputPreset(s));
   return s;
 }
 
@@ -96,11 +110,14 @@ void AndroidAudio::BeginRx() {
   src_reset(in_src_);
   pending_.clear();
   pending_pos_ = 0;
+  picker_.Reset();
   if (!in_) in_ = Open(AAUDIO_DIRECTION_INPUT);
 }
 
 size_t AndroidAudio::Read(float *buf, size_t n, int samplerate) {
-  if (in_ && in_opened_id_ != input_device) Close(in_);
+  if (in_ &&
+      (in_opened_id_ != input_device || in_opened_unprocessed_ != unprocessed))
+    Close(in_);
   if (!in_) in_ = Open(AAUDIO_DIRECTION_INPUT);
   if (!in_) {
     input_ok = false;
@@ -124,13 +141,24 @@ size_t AndroidAudio::Read(float *buf, size_t n, int samplerate) {
   pending_rate_ = samplerate;
 
   if (pending_pos_ >= pending_.size()) {
-    int got = AAudioStream_read(in_, &in_raw_[0], in_raw_.size(), kTimeoutNs);
+    const bool stereo = AAudioStream_getChannelCount(in_) == 2;
+    int got = AAudioStream_read(in_, stereo ? &in_pairs_[0] : &in_raw_[0],
+                                in_raw_.size(), kTimeoutNs);
     if (got <= 0) {
       input_ok = false;
       if (got < 0) Close(in_);
       return 0;
     }
     input_ok = true;
+    if (stereo) {
+      const int before = picker_.channel();
+      picker_.Process(&in_pairs_[0], got, AAudioStream_getSampleRate(in_),
+                      &in_raw_[0]);
+      if (picker_.channel() != before) {
+        __android_log_print(ANDROID_LOG_INFO, "fldigi",
+                            "audio input: channel %d", picker_.channel());
+      }
+    }
     if (on_sound) on_sound(&in_raw_[0], got, AAudioStream_getSampleRate(in_));
 
     SRC_DATA d;
@@ -184,19 +212,30 @@ void AndroidAudio::Write(const float *buf, size_t n, int samplerate) {
     if (on_sound && d.output_frames_gen > 0)
       on_sound(&out_buf_[0], d.output_frames_gen,
                AAudioStream_getSampleRate(out_));
-    for (long done = 0; done < d.output_frames_gen;) {
-      int w = AAudioStream_write(out_, &out_buf_[done],
-                                 d.output_frames_gen - done, kTimeoutNs);
-      if (w < 0) {
-        LOGE("audio output lost: %s", AAudio_convertResultToText(w));
-        Close(out_);
-        output_ok = false;
-        return;
-      }
-      done += w;
-    }
+    if (!Play(&out_buf_[0], d.output_frames_gen)) return;
     if (!d.input_frames_used && !d.output_frames_gen) return;
   }
+}
+
+bool AndroidAudio::Play(const float *samples, size_t count) {
+  const int channels = AAudioStream_getChannelCount(out_);
+  if (channels > 1) {
+    stereo_.assign(count * channels, 0);
+    for (size_t i = 0; i < count; i++) stereo_[i * channels] = samples[i];
+    samples = stereo_.data();
+  }
+  for (size_t done = 0; done < count;) {
+    const int w = AAudioStream_write(out_, samples + done * channels,
+                                     count - done, kTimeoutNs);
+    if (w < 0) {
+      LOGE("audio output lost: %s", AAudio_convertResultToText(w));
+      Close(out_);
+      output_ok = false;
+      return false;
+    }
+    done += w;
+  }
+  return true;
 }
 
 void AndroidAudio::PlayToEnd() {
@@ -204,12 +243,7 @@ void AndroidAudio::PlayToEnd() {
   const int64_t end = AAudioStream_getFramesWritten(out_);
   // Silence keeps the device going until the last sound has left it.
   const std::vector<float> silence(rate / 4);
-  for (size_t done = 0; done < silence.size();) {
-    const int w = AAudioStream_write(out_, &silence[done],
-                                     silence.size() - done, kTimeoutNs);
-    if (w <= 0) return;
-    done += w;
-  }
+  if (!Play(silence.data(), silence.size())) return;
   int64_t frame, time;
   int64_t wait_us = 300000;
   if (AAudioStream_getTimestamp(out_, CLOCK_MONOTONIC, &frame, &time) ==
@@ -230,6 +264,7 @@ void AndroidAudio::EndTx() {
   // requestStop should play what is already buffered, but some phones cut it
   // off, and with it the callsign after a picture.
   PlayToEnd();
+  if (!out_) return;
   AAudioStream_requestStop(out_);
   aaudio_stream_state_t state = AAUDIO_STREAM_STATE_STOPPING;
   for (int i = 0; i < 10 && state == AAUDIO_STREAM_STATE_STOPPING; i++)

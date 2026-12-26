@@ -10,6 +10,7 @@
 #ifndef FLDIGI_HEADLESS_ENGINE_H_
 #define FLDIGI_HEADLESS_ENGINE_H_
 
+#include "apt/apt_codec.h"
 #include <stddef.h>
 
 #include <functional>
@@ -74,6 +75,9 @@ class Listener {
   virtual void OnImageResize(int /*h*/) {}
   virtual void OnImageByte(int /*pos*/, unsigned char) {}
   virtual void OnImageBlock(int /*pos*/, const unsigned char *, int /*size*/) {}
+  /// Both channels of a row of an APT picture, which can be shown in two ways
+  virtual void OnImageChannels(int /*row*/, const std::vector<unsigned char> &,
+                               const apt::Announcement &) {}
   /// How much of a picture has been sent, 0..1
   // Both are parts from 0 to 1; scan is -1 while no picture row is sent.
   virtual void OnTransmitProgress(double /*part*/, double /*scan*/) {}
@@ -138,6 +142,8 @@ void Post(std::function<void()> f);
 void ImageBegin(int w, int h, bool counted = false);
 void ImageByte(int pos, unsigned char data);
 void ImageBlock(int pos, const unsigned char *data, int size);
+void ImageChannels(int row, const std::vector<unsigned char> &grey,
+                   const apt::Announcement &about);
 void ImageDone(ImageSource source = ImageSource::kMode);
 // Receive SSTV and KG-STV pictures also while another mode is chosen, and with
 // follow change to the mode of a recognized one; engine thread only.

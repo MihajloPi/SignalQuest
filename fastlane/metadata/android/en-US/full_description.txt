@@ -2,7 +2,7 @@ SignalQuest turns your phone into a modem for amateur radio. It listens with the
 
 MODES
 • Text: CW, RTTY, PSK, Olivia, Contestia, THOR, DominoEX, MT63, MFSK and more, with the modems of fldigi
-• Pictures: SSTV, KG-STV and MFSK pictures; WEFAX reception
+• Pictures: SSTV, KG-STV, MFSK pictures and APT, also in colour; WEFAX reception
 • Radiograms with text and pictures
 • Automatic recognition of modes
 
@@ -17,7 +17,7 @@ FEATURES
 
 GOOD TO KNOW
 • You need an amateur radio licence to transmit on the air. Receiving needs none in many countries.
-• There is no PTT or rig control: use VOX on the radio or the interface.
+• Controlling a radio needs a computer with rigctld (Hamlib) in the same network. Without it, use VOX on the radio or the interface.
 • The thunderstorm warning is not a lightning detector. Do not rely on it alone.
 
 No advertising, no account, no tracking. SignalQuest is free software under the GNU GPL, version 3 or later. It contains code of fldigi, MMSSTV and Open KG-STV, but is not made or endorsed by their authors.

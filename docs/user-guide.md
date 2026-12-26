@@ -38,7 +38,7 @@ From top to bottom:
 - **Waterfall**: tap a signal to tune to it. It shows 0 to 2700 Hz, or 5 kHz in APT. The buttons in its
   corner zoom in 2, 4 and 8 times around the tuned frequency, or out to 5, 10 and 20 kHz;
   two fingers zoom and move it. The modes only work below 4 kHz (APT up to 4.5 kHz). It
-  also shows your own signal while you send. Tablets show the spectrum above it: the
+  also shows your own signal while you send. The spectrum is above it: the
   strength in dB above the noise.
 - **Level** and **Quality**. Reduce the volume of the radio if the level is at
   the right end.
@@ -195,7 +195,15 @@ stations and with recordings.
 - **NOAA APT** is what the satellites sent. The picture is sent twice, side by side, in
   black and white.
 - **APT colour** sends the brightness first and the colour in the second half. Other
-  programs show it in black and white. SignalQuest recognizes it.
+  programs show it in black and white.
+- **APT wide** is black and white with twice the width: the left half of the picture is
+  sent first, then the right half.
+- SignalQuest sends a striped strip for 8 seconds before the picture and for 4 seconds
+  after it. It tells the receiver the kind of picture, how wide it is and where it
+  begins and ends. You do not see it. Who missed the beginning learns it from the end.
+- **Regular** and **Colour** on a received picture change how it is shown, also while it
+  arrives and later in the Pictures tab. Use them if a picture without that strip was
+  recognized wrongly. Regular shows both channels of a colour picture side by side.
 - The picture has the shape of your photo and can be of any height. Each line takes half a
   second. **Width** makes the picture narrower and so also shorter; the time is shown
   beside it.
@@ -203,6 +211,9 @@ stations and with recordings.
   4.5 kHz, for FM or a cable. **SSB (for HF)** fits into the filter of an SSB radio; set
   the radio to USB. Both are received without choosing.
 - The picture grows from the top while it arrives.
+- From loudspeaker to microphone, put the devices close together. Echoes of a room blur
+  APT much more than SSTV. Tablets play on one side only, because the sounds of both
+  sides cancel each other at some places.
 
 ### On a tablet
 

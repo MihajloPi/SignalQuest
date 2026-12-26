@@ -50,6 +50,9 @@ struct Store : headless::Listener {
   std::vector<uint8_t> raster;
   int raster_height = 0;
   std::vector<uint8_t> picture, saved;  // RGB
+  // Of APT pictures
+  std::vector<uint8_t> channels, saved_channels;
+  apt::Announcement about, saved_about;
 
   Store() {
     memset(&st, 0, sizeof(st));
@@ -158,8 +161,8 @@ struct Store : headless::Listener {
     double bottom;
     if (st.state >= (int)headless::State::kTransmitting) {
       // The own signal has no noise; show the range below its strongest part.
-      tx_top_db = std::max<double>(*std::max_element(strongest, end),
-                                   tx_top_db - 0.2);
+      tx_top_db =
+          std::max<double>(*std::max_element(strongest, end), tx_top_db - 0.2);
       bottom = tx_top_db - 40;
     } else {
       // Follow the noise floor so that the display suits any input level
@@ -194,6 +197,7 @@ struct Store : headless::Listener {
     st.picture_width = w;
     st.picture_height = h;
     picture.assign((size_t)w * h * 3, 0);
+    channels.clear();
     st.picture_seq++;
   }
   void OnImageResize(int h) {
@@ -214,6 +218,13 @@ struct Store : headless::Listener {
     memcpy(&picture[pos], data, size);
     st.picture_seq++;
   }
+  void OnImageChannels(int row, const std::vector<unsigned char> &grey,
+                       const apt::Announcement &a) {
+    std::lock_guard<std::mutex> l(m);
+    about = a;
+    channels.resize(row * grey.size());
+    channels.insert(channels.end(), grey.begin(), grey.end());
+  }
   void OnTransmitProgress(double part, double scan) {
     std::lock_guard<std::mutex> l(m);
     st.tx_percent = (int)(100 * part);
@@ -222,6 +233,10 @@ struct Store : headless::Listener {
   void OnImageDone(headless::ImageSource source) {
     std::lock_guard<std::mutex> l(m);
     saved = picture;
+    saved_channels = channels;
+    saved_about = about;
+    saved_channels.resize(std::min(
+        channels.size(), (size_t)st.picture_height * 2 * apt::kChannelWidth));
     st.saved_width = st.picture_width;
     st.saved_height = st.picture_height;
     st.saved_source = (int)source;
@@ -303,6 +318,12 @@ API void FdSetAudioDevices(int32_t input, int32_t output) {
   if (!audio) return;
   audio->input_device = input;
   audio->output_device = output;
+}
+API void FdSetOneSide(int32_t on) {
+  if (audio) audio->one_side = on != 0;
+}
+API void FdSetUnprocessed(int32_t on) {
+  if (audio) audio->unprocessed = on != 0;
 }
 API void FdSetMode(int32_t mode) { headless::SetMode(mode); }
 API void FdSetFrequency(double hz) { headless::SetFrequency(hz); }
@@ -491,6 +512,40 @@ static void CopyRgba(const std::vector<uint8_t> &rgb, uint8_t *rgba,
 API void FdGetPicture(uint8_t *rgba, int32_t size) {
   std::lock_guard<std::mutex> l(store.m);
   CopyRgba(store.picture, rgba, size);
+}
+
+API int32_t FdAptChannels(int32_t saved, uint8_t *grey, int32_t size,
+                          int32_t *about) {
+  std::lock_guard<std::mutex> l(store.m);
+  const std::vector<uint8_t> &c = saved ? store.saved_channels : store.channels;
+  const apt::Announcement &a = saved ? store.saved_about : store.about;
+  *about = (int)a.format + 16 * a.quarters;
+  if (grey)
+    std::copy_n(c.begin(), std::min<size_t>(size < 0 ? 0 : size, c.size()),
+                grey);
+  return c.size();
+}
+
+static apt::Announcement Unpack(int32_t about) {
+  apt::Announcement a;
+  a.format = (apt::Format)std::min(2, about & 15);
+  a.quarters = std::min(4, about >> 4 & 15);
+  return a;
+}
+
+API int32_t FdAptWidth(int32_t about, int32_t color) {
+  return apt::RenderedWidth(Unpack(about), color != 0);
+}
+
+API void FdRenderApt(const uint8_t *grey, int32_t rows, int32_t about,
+                     int32_t color, uint8_t *rgba) {
+  const int width = FdAptWidth(about, color);
+  std::vector<uint8_t> rgb(3 * width);
+  for (int y = 0; y < rows; y++) {
+    apt::RenderRow(grey + (size_t)y * 2 * apt::kChannelWidth, Unpack(about),
+                   color != 0, rgb.data());
+    CopyRgba(rgb, rgba + (size_t)y * 4 * width, 4 * width);
+  }
 }
 
 API void FdGetSavedPicture(uint8_t *rgba, int32_t size) {

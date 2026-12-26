@@ -661,9 +661,11 @@ class Controller extends ChangeNotifier {
       if (status.pictureCount != old.pictureCount) {
         _clearedRows = 0;
         _clearedPixels = null;
+        _aptInColor = null;
       }
       _wholePicture = data;
-      picture.value = _withoutCleared(data);
+      _channels = engine.aptChannels(saved: false);
+      _showPicture();
       if (status.pictureCount != old.pictureCount) {
         pictureArriving = true;
         if (mode?.group == 'SSTV') pictureCall = '';
@@ -692,9 +694,18 @@ class Controller extends ChangeNotifier {
         engine.savedPicture(status.savedWidth, status.savedHeight),
       );
       _incoming?.picture!.value = data;
-      final kept = _clearedRows > 0 ? data.from(_clearedRows) : data;
+      final channels = status.savedSource == PictureSource.apt
+          ? engine.aptChannels(saved: true)
+          : null;
+      final shown = _rendered(data, channels);
+      final kept = _clearedRows > 0 ? shown.from(_clearedRows) : shown;
       if (kept != null) {
-        savePicture(kept, source: status.savedSource, entry: _incoming);
+        savePicture(
+          kept,
+          source: status.savedSource,
+          entry: _incoming,
+          channels: _clearedRows > 0 ? channels?.from(_clearedRows) : channels,
+        );
       }
       _incoming = null;
     }
@@ -1072,7 +1083,7 @@ class Controller extends ChangeNotifier {
   /// The time to send that picture, or null if the mode has a fixed height.
   /// Two lines in a second, with eleven black ones around the picture.
   static Duration _aptTime(int height) =>
-      Duration(milliseconds: 500 * (height + 11));
+      Duration(milliseconds: 500 * (height + 24));
 
   /// The end of [picture] is still to come.
   bool pictureArriving = false;
@@ -1095,6 +1106,50 @@ class Controller extends ChangeNotifier {
 
   /// [picture] with what was cleared.
   PictureData? _wholePicture;
+
+  AptChannels? _channels;
+
+  /// How the user wants to see the APT picture on the screen; null as it was
+  /// recognized.
+  bool? _aptInColor;
+
+  /// Whether the picture on the screen is in color, or null if it is not an
+  /// APT picture and has no choice.
+  bool? get aptInColor => _channels == null || picture.value == null
+      ? null
+      : _aptInColor ?? _channels!.isColor;
+  set aptInColor(bool? color) {
+    _aptInColor = color;
+    _showPicture();
+    notifyListeners();
+  }
+
+  PictureData _rendered(PictureData data, AptChannels? channels) {
+    final color = _aptInColor;
+    if (channels == null || color == null || color == channels.isColor) {
+      return data;
+    }
+    return engine.renderApt(channels, color: color);
+  }
+
+  void _showPicture() {
+    final whole = _wholePicture;
+    if (whole == null) return;
+    picture.value = _withoutCleared(_rendered(whole, _channels));
+  }
+
+  /// Shows a saved APT picture in color or in the regular way.
+  Future<PictureRecord> renderSaved(
+    PictureRecord record, {
+    required bool color,
+  }) => pictures.replace(
+    record,
+    engine.renderApt(
+      AptChannels.fromFile(record.channelsFile.readAsBytesSync()),
+      color: color,
+    ),
+    color: color,
+  );
 
   /// What was cleared: rows at the top of a picture that grows, or else the
   /// contents at that time.
@@ -1303,6 +1358,7 @@ class Controller extends ChangeNotifier {
     bool sent = false,
     PictureSource source = PictureSource.mode,
     LogEntry? entry,
+    AptChannels? channels,
   }) {
     late final Future<void> saving;
     saving = _savePicture(
@@ -1310,6 +1366,8 @@ class Controller extends ChangeNotifier {
       sent: sent,
       source: source,
       entry: entry,
+      channels: channels,
+      inColor: _aptInColor ?? channels?.isColor ?? false,
     ).whenComplete(() => _savingPictures.remove(saving));
     _savingPictures.add(saving);
     return saving;
@@ -1320,10 +1378,14 @@ class Controller extends ChangeNotifier {
     required bool sent,
     required PictureSource source,
     LogEntry? entry,
+    AptChannels? channels,
+    required bool inColor,
   }) async {
     try {
       final name = await pictures.add(
         p,
+        channels: channels,
+        inColor: inColor,
         sent: sent,
         // The format of a received SSTV picture is not the chosen one.
         mode: switch (source) {
@@ -1670,7 +1732,10 @@ class Controller extends ChangeNotifier {
   }
 
   void _applyAudio() {
-    engine.setAudioDevices(_deviceId(input: true), _deviceId(input: false));
+    engine
+      ..setAudioDevices(_deviceId(input: true), _deviceId(input: false))
+      ..setOneSide(on: audioDevice(input: false)?.manySpeakers ?? false)
+      ..setUnprocessed(on: audioDevice(input: true)?.unprocessed ?? false);
     notifyListeners();
   }
 

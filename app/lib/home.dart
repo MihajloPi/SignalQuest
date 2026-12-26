@@ -348,15 +348,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   bool get _isTyping => MediaQuery.viewInsetsOf(context).bottom > 0;
 
+  /// Unless there is no room, as with the keyboard or on a phone in landscape.
+  bool get _showsSpectrum =>
+      !_isTyping && MediaQuery.sizeOf(context).height >= 640;
+
   bool get _sendsText => (c.mode?.canTransmit ?? true) && !_isAnalog;
 
   Widget _waterfall() => LookPanel(
     screen: true,
-    child: WaterfallView(
-      controller: c,
-      // On tablets, unless the keyboard leaves no room.
-      spectrum: MediaQuery.sizeOf(context).shortestSide >= 600 && !_isTyping,
-    ),
+    child: WaterfallView(controller: c, spectrum: _showsSpectrum),
   );
 
   List<Widget> _statusBars() => [
@@ -376,6 +376,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ? 70
             : MediaQuery.sizeOf(context).shortestSide >= 600
             ? 270
+            : _showsSpectrum
+            ? 190
             : 150,
         child: _waterfall(),
       ),

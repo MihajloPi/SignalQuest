@@ -233,18 +233,12 @@ struct Loop : AudioIO, Listener {
 
   /// Mean difference between the sent and the received picture. The black and
   /// white modes only send the brightness.
-  double PictureError(bool mono) {
-    // APT begins with black lines, some of which may be lost.
-    if (fax_w % apt::kChannelWidth == 0) {
-      const size_t row = 3 * fax_w;
-      fax_rx.erase(
-          fax_rx.begin(),
-          fax_rx.begin() + std::min(fax_rx.size(), apt::kLeadLines * row));
-      fax_rx.resize(std::min(fax_rx.size(), (kAptRows - 1) * row));
-      fax_h = kAptRows;
-    }
+  double PictureError(int sent_mode, bool mono) {
+    // The preamble of APT tells where the picture begins and ends.
+    if (fax_w % apt::kChannelWidth == 0 && fax_h != kAptRows) return 255;
     // Without color APT has the picture twice, side by side.
-    const int w = fax_w > apt::kChannelWidth ? apt::kChannelWidth : fax_w;
+    int w = 0, h = 0;
+    PictureSize(sent_mode, &w, &h);
     double sum = 0;
     for (size_t i = 0; i < fax_rx.size(); i++) {
       int want[3];
@@ -333,8 +327,9 @@ int main(int argc, char **argv) {
     ok = loop.columns > 100;
     detail = std::to_string(loop.columns) + " raster columns";
   } else if (IsPicture(m)) {
-    const double error = loop.PictureError(!strncmp(name, "B/W", 3) ||
-                                           !strcmp(name, "NOAA APT"));
+    const double error = loop.PictureError(
+        mode, !strncmp(name, "B/W", 3) || !strcmp(name, "NOAA APT") ||
+                  !strcmp(name, "APT wide"));
     ok = loop.fax_done && error < 12;
     detail = std::to_string(error) + " mean error";
   } else if (IsFax(m)) {

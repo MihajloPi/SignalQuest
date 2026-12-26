@@ -1,3 +1,6 @@
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds VOLK as a shared library, target "volk".
 #
 # VOLK writes parts of its source with Python and the Mako templates. Mako is

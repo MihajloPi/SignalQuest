@@ -148,6 +148,38 @@ class _Thumbnail extends StatelessWidget {
 Widget _broken(BuildContext _, Object _, StackTrace? _) =>
     const Center(child: Icon(Icons.broken_image_outlined));
 
+/// Chooses how an APT picture is shown: receivers cannot always tell.
+class AptColorSwitch extends StatelessWidget {
+  const AptColorSwitch({
+    super.key,
+    required this.color,
+    required this.onChanged,
+  });
+
+  /// Null if it is not known.
+  final bool? color;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+    style: SegmentedButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      // It lies on the picture.
+      backgroundColor: Theme.of(context).colorScheme.surface,
+    ),
+    showSelectedIcon: false,
+    emptySelectionAllowed: true,
+    segments: const [
+      ButtonSegment(value: false, label: Text('Regular')),
+      ButtonSegment(value: true, label: Text('Colour')),
+    ],
+    selected: {?color},
+    onSelectionChanged: (s) {
+      if (s.isNotEmpty) onChanged(s.first);
+    },
+  );
+}
+
 /// All received and sent pictures.
 class PicturesPage extends StatelessWidget {
   const PicturesPage({super.key, required this.controller, this.sent = false});
@@ -255,7 +287,29 @@ class _ViewerState extends State<_Viewer> {
   late final _pages = PageController(initialPage: widget.index);
   late int _index = widget.index;
 
-  PictureRecord get _record => widget.records[_index];
+  /// The records change when a picture is shown in another way.
+  late final _records = [...widget.records];
+  PictureRecord get _record => _records[_index];
+  bool _rendering = false;
+
+  Future<void> _render({required bool color}) async {
+    if (_rendering) return;
+    _rendering = true;
+    final i = _index;
+    try {
+      final changed = await widget.controller.renderSaved(
+        _records[i],
+        color: color,
+      );
+      if (mounted) setState(() => _records[i] = changed);
+    } on Exception {
+      messengerKey.currentState?.showSnackBar(
+        const SnackBar(content: Text('This picture cannot be read')),
+      );
+    } finally {
+      _rendering = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -373,13 +427,13 @@ class _ViewerState extends State<_Viewer> {
           Expanded(
             child: PageView.builder(
               controller: _pages,
-              itemCount: widget.records.length,
+              itemCount: _records.length,
               onPageChanged: (i) => setState(() => _index = i),
               itemBuilder: (_, i) => InteractiveViewer(
                 maxScale: 6,
                 child: SizedBox.expand(
                   child: Image.file(
-                    widget.records[i].file,
+                    _records[i].file,
                     fit: BoxFit.contain,
                     errorBuilder: _broken,
                   ),
@@ -387,6 +441,11 @@ class _ViewerState extends State<_Viewer> {
               ),
             ),
           ),
+          if (_record.channelsFile.existsSync())
+            AptColorSwitch(
+              onChanged: (color) => _render(color: color),
+              color: _record.inColor,
+            ),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Text(_record.description, textAlign: TextAlign.center),

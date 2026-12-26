@@ -152,14 +152,13 @@ class _WaterfallViewState extends State<WaterfallView> {
         : WaterfallRange.around(hz, span);
   }
 
-  /// To the next of 1, 2, 4 and 8 times, then back to 1.
+  /// To the next of 1, 2, 4 and 8 times.
   void _zoomIn() {
     if (_image.range.zoom < 0.99) return _show(_widerSpans.lastWhere(_isLess));
     var zoom = 1.0;
     while (zoom <= _image.range.zoom + 0.01) {
       zoom *= 2;
     }
-    if (zoom > WaterfallRange.maxZoom) zoom = 1;
     _show(WaterfallRange.standard.span / zoom);
   }
 
@@ -250,6 +249,7 @@ class _WaterfallViewState extends State<WaterfallView> {
             );
             final style = TextButton.styleFrom(
               foregroundColor: Colors.white,
+              disabledForegroundColor: Colors.white54,
               backgroundColor: Colors.black54,
               visualDensity: VisualDensity.compact,
             );
@@ -266,7 +266,9 @@ class _WaterfallViewState extends State<WaterfallView> {
                 TextButton.icon(
                   key: const Key('zoom'),
                   style: style,
-                  onPressed: _zoomIn,
+                  onPressed: zoom < WaterfallRange.maxZoom - 0.01
+                      ? _zoomIn
+                      : null,
                   icon: const Icon(Icons.zoom_in, size: 18),
                   // The buttons stay in their places for the next tap.
                   label: SizedBox(

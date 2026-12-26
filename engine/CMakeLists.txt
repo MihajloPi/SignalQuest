@@ -1,3 +1,6 @@
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # fldigi modems without the FLTK user interface.
 #
 #   cmake -S engine -B build && cmake --build build -j && ctest --test-dir build -j
@@ -142,7 +145,10 @@ add_test(NAME cw_speed COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cw_speed.sh $<T
 # PSK-250R from a microphone that delivers little.
 add_test(NAME quiet COMMAND loopback 139 0 0.001)
 add_test(NAME modes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_all.sh $<TARGET_FILE:loopback>)
-add_test(NAME apt COMMAND apt_test)
+# In parts, so that ctest can run them at the same time.
+foreach(part RANGE 1 5)
+  add_test(NAME apt_${part} COMMAND apt_test ${part} 5)
+endforeach()
 
 if(ANDROID)
   add_library(signalquest SHARED mobile_api.cpp android_audio.cpp)

@@ -149,7 +149,7 @@ static const KgstvFormat kKgstvFormats[] = {
 
 static void ApplyVariant(int id) {
   const int variant = id / kVariantStep;
-  if (id % kVariantStep == MODE_APT) AptModem::SetTransmitFormat(variant == 1);
+  if (id % kVariantStep == MODE_APT) AptModem::SetTransmitFormat(static_cast<apt::Format>(variant));
   if (id % kVariantStep == MODE_SSTV) SstvModem::SetTransmitFormat(variant);
   if (id % kVariantStep == MODE_KGSTV) {
     const KgstvFormat &format = kKgstvFormats[variant];
@@ -233,6 +233,10 @@ void ImageByte(int pos, unsigned char data) {
 }
 void ImageBlock(int pos, const unsigned char *data, int size) {
   listener->OnImageBlock(pos, data, size);
+}
+void ImageChannels(int row, const std::vector<unsigned char> &grey,
+                   const apt::Announcement &about) {
+  listener->OnImageChannels(row, grey, about);
 }
 void TransmitProgress(double part, double scan) {
   listener->OnTransmitProgress(part, scan);
@@ -413,6 +417,8 @@ const std::vector<ModeInfo> &Modes() {
   list.push_back(ModeInfo{MODE_APT, "NOAA APT", "APT", true});
   list.push_back(
       ModeInfo{MODE_APT + kVariantStep, "APT colour", "APT", true});
+  list.push_back(
+      ModeInfo{MODE_APT + 2 * kVariantStep, "APT wide", "APT", true});
   for (auto &g : groups)
     for (int m = g.first; m <= g.last; m++) {
       bool found = false;
@@ -533,7 +539,9 @@ static void FollowPicture() {
 static void FollowFormat() {
   static int followed = -1;
   const trx_mode m = active_modem->get_mode();
-  const int id = m == MODE_SSTV || m == MODE_KGSTV || m == MODE_APT
+  // In APT the choice only concerns sending, and a weak color picture can look
+  // like a black and white one.
+  const int id = m == MODE_SSTV || m == MODE_KGSTV
                      ? static_cast<PictureModem *>(active_modem)->received_mode()
                      : -1;
   if (id == followed) return;
@@ -883,7 +891,8 @@ bool PictureSize(int mode, int *width, int *height) {
       *height = 240;
       return true;
     case MODE_APT:
-      *width = apt::kChannelWidth;
+      *width = apt::PictureWidth(
+          static_cast<apt::Format>(mode / kVariantStep));
       *height = 0;
       return true;
     default:

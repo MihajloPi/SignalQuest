@@ -118,6 +118,12 @@ class FakeEngine implements Engine {
   void setAudioDevices(int input, int output) =>
       calls.add('audio $input $output');
   @override
+  void setOneSide({required bool on}) => oneSide = on;
+  @override
+  void setUnprocessed({required bool on}) => unprocessed = on;
+  bool unprocessed = false;
+  bool oneSide = false;
+  @override
   void setMode(int id) => calls.add('mode $id');
   @override
   void setFrequency(double hz) => calls.add('freq ${hz.round()}');
@@ -180,6 +186,19 @@ class FakeEngine implements Engine {
   Uint8List picture(int width, int height) =>
       Uint8List(width * height * 4)
         ..fillRange(0, width * height * 4, brightness);
+  AptChannels? channels;
+  @override
+  AptChannels? aptChannels({required bool saved}) => channels;
+  @override
+  PictureData renderApt(AptChannels channels, {required bool color}) {
+    final width = color ? 909 : 1818;
+    return PictureData(
+      width,
+      channels.height,
+      Uint8List(width * channels.height * 4)..fillRange(0, 4, 200),
+    );
+  }
+
   @override
   Uint8List savedPicture(int width, int height) => picture(width, height);
   @override
@@ -1739,7 +1758,7 @@ void main() {
       tester,
       const StatusSnapshot(state: EngineState.receiving, mode: 12),
     );
-    c.sendPicture(PictureData(909, 109, Uint8List(909 * 109 * 4)));
+    c.sendPicture(PictureData(909, 96, Uint8List(909 * 96 * 4)));
     await report(
       tester,
       const StatusSnapshot(
@@ -2222,6 +2241,98 @@ void main() {
     composer.dispose();
   });
 
+  testWidgets('an APT picture can be shown in color or regularly', (
+    tester,
+  ) async {
+    await launch(tester);
+    engine.channels = AptChannels(Uint8List(1818 * 30), 0);
+    StatusSnapshot status(int seq, {int saved = 0}) => StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 11,
+      pictureSeq: seq,
+      pictureCount: 1,
+      pictureWidth: 1818,
+      pictureHeight: 30,
+      savedSeq: saved,
+      savedWidth: 1818,
+      savedHeight: 30,
+      savedSource: PictureSource.apt,
+    );
+    engine.next = status(1);
+    await settle(tester);
+    expect(controller.aptInColor, isFalse);
+    await tester.tap(find.text('Colour'));
+    await settle(tester);
+    expect(controller.aptInColor, isTrue);
+    expect(controller.picture.value!.width, 909);
+    // The choice stays while more lines arrive, and when it is saved.
+    engine.next = status(2);
+    await settle(tester);
+    expect(controller.picture.value!.width, 909);
+    engine.next = status(3, saved: 1);
+    await tester.runAsync(() async {
+      await tester.pump(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    expect(platform.pictures.single, endsWith('909 x 30'));
+    final record = controller.pictures.list(sent: false).single;
+    expect(record.inColor, isTrue);
+    expect(
+      AptChannels.fromFile(record.channelsFile.readAsBytesSync()).height,
+      30,
+    );
+    late PictureRecord regular;
+    await tester.runAsync(() async {
+      regular = await controller.renderSaved(record, color: false);
+    });
+    expect(platform.pictures.last, endsWith('1818 x 30'));
+    expect(controller.pictures.list(sent: false).single, regular);
+    expect(regular.inColor, isFalse);
+    expect(record.file.existsSync(), isFalse);
+    expect(regular.file.existsSync(), isTrue);
+    controller.pictures.delete(regular);
+    expect(regular.channelsFile.existsSync(), isFalse);
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets('tablets play on one side', (tester) async {
+    await launch(tester);
+    expect(engine.oneSide, isFalse);
+    platform.devices = const [
+      AudioDevice(
+        2,
+        AudioPort.phone,
+        'speaker',
+        input: false,
+        manySpeakers: true,
+      ),
+    ];
+    await controller.refreshAudioDevices();
+    expect(engine.oneSide, isTrue);
+    platform.devices = [
+      ...platform.devices,
+      const AudioDevice(8, AudioPort.usb, 'USB Audio', input: false),
+    ];
+    await controller.refreshAudioDevices();
+    expect(engine.oneSide, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('the unprocessed microphone is used where it exists', (
+    tester,
+  ) async {
+    await launch(tester);
+    expect(engine.unprocessed, isFalse);
+    platform.devices = const [
+      AudioDevice(1, AudioPort.phone, 'mic', input: true, unprocessed: true),
+    ];
+    await controller.refreshAudioDevices();
+    expect(engine.unprocessed, isTrue);
+    await finish(tester);
+  });
+
   test('received pictures get their callsign', () async {
     final dir = Directory.systemTemp.createTempSync('fldigi_test');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -2349,7 +2460,7 @@ void main() {
     await tester.tap(find.text('TX send'));
     await settle(tester);
     // 2731 lines, two in a second.
-    expect(find.textContaining('909 × 2727, 22:49'), findsOne);
+    expect(find.textContaining('909 × 2727, 22:55'), findsOne);
     await tester.tap(find.byKey(const Key('picture width')));
     await settle(tester);
     await tester.tap(find.text('25%').last);
@@ -2399,14 +2510,15 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a tablet shows the spectrum above the waterfall', (
+  testWidgets('the spectrum is above the waterfall if there is room', (
     tester,
   ) async {
     await launch(tester);
-    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 2);
-    await settle(tester);
-    expect(find.byKey(const Key('spectrum')), findsNothing);
-    for (final size in const [Size(1152, 720), Size(720, 1152)]) {
+    for (final size in const [
+      Size(1152, 720),
+      Size(720, 1152),
+      Size(392, 871),
+    ]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       engine.next = StatusSnapshot(
@@ -2420,6 +2532,11 @@ void main() {
       expect(controller.spectrum.levels[100], 0);
     }
     expect(tester.takeException(), isNull);
+    // Not while typing.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await settle(tester);
+    expect(find.byKey(const Key('spectrum')), findsNothing);
+    tester.view.resetViewInsets();
     await finish(tester);
   });
 
@@ -3075,9 +3192,15 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
     expect(range().contains(2900), isTrue);
+    // This is the closest; the button does not go round.
     await tester.tap(find.byKey(const Key('zoom')));
     await tester.pump();
-    expect(range().span, 2700);
+    expect(find.text('8×'), findsOne);
+    for (final span in [675, 1350, 2700]) {
+      await tester.tap(find.byKey(const Key('zoom out')));
+      await tester.pump();
+      expect(range().span, span);
+    }
     expect(range().contains(2900), isTrue);
 
     // Zooming out shows more than the modems hear, but does not tune there.

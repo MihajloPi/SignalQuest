@@ -22,11 +22,25 @@ enum AudioPort {
 
 /// A connected sound device. [id] changes every time it is plugged in.
 class AudioDevice {
-  const AudioDevice(this.id, this.port, this.name, {required this.input});
+  const AudioDevice(
+    this.id,
+    this.port,
+    this.name, {
+    required this.input,
+    this.manySpeakers = false,
+    this.unprocessed = false,
+  });
   final int id;
   final AudioPort port;
   final String name;
   final bool input;
+
+  /// Tablets have some on each side. Close to them, the sounds of both sides
+  /// can cancel each other.
+  final bool manySpeakers;
+
+  /// An input that Android can give without noise suppression.
+  final bool unprocessed;
 }
 
 /// The device to use for [port], or null if it is not connected. Automatic
@@ -134,6 +148,8 @@ class Platform {
           AudioPort.values.byName(d['port'] as String),
           d['name'] as String,
           input: d['input'] as bool,
+          manySpeakers: d['manySpeakers'] == true,
+          unprocessed: d['unprocessed'] == true,
         ),
     ];
   }

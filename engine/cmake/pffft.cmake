@@ -1,3 +1,6 @@
+# Copyright (C) 2026 MihajloPi and SignalQuest contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # PFFFT without its benchmarks and other libraries.
 FetchContent_Declare(pffft
   URL https://github.com/marton78/pffft/archive/refs/tags/v1.3.2.tar.gz

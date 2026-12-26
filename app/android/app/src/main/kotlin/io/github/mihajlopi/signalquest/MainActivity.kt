@@ -519,6 +519,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Without it, "unprocessed" is the normal microphone, with noise suppression. */
+    private val unprocessed by lazy {
+        audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+    }
+
     private fun audioDevices(): List<Map<String, Any>> =
         audioManager.getDevices(AudioManager.GET_DEVICES_ALL).sortedBy(::rank).mapNotNull { d ->
             val port = when (d.type) {
@@ -536,7 +541,12 @@ class MainActivity : FlutterActivity() {
                 "jack" -> "the headphone jack"
                 else -> d.productName.toString()
             }
-            mapOf("id" to d.id, "port" to port, "name" to name, "input" to d.isSource)
+            mapOf(
+                "id" to d.id, "port" to port, "name" to name, "input" to d.isSource,
+                "manySpeakers" to (d.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER &&
+                    resources.configuration.smallestScreenWidthDp >= 600),
+                "unprocessed" to (d.isSource && unprocessed),
+            )
         }
 
     private companion object {

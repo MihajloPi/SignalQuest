@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "dsp/channel_picker.h"
 #include "headless/engine.h"
 
 class AndroidAudio : public headless::AudioIO {
@@ -25,6 +26,12 @@ class AndroidAudio : public headless::AudioIO {
   /// connected. A change of input applies at once, of output on the next
   /// transmission.
   std::atomic<int> input_device, output_device;
+  /// Play on the left side only. The sounds of several loudspeakers cancel each
+  /// other at some places, and a carrier can disappear there.
+  std::atomic<bool> one_side{false};
+  /// Whether the phone has a source without processing. Asked for it, others
+  /// give the normal microphone, which may suppress steady signals as noise.
+  std::atomic<bool> unprocessed{false};
   /// True while the open stream is delivering samples.
   std::atomic<bool> input_ok, output_ok;
 
@@ -46,8 +53,13 @@ class AndroidAudio : public headless::AudioIO {
 
   AAudioStream *in_, *out_;
   int in_opened_id_;
+  bool in_opened_unprocessed_ = false;
   SRC_STATE *in_src_, *out_src_;
-  std::vector<float> in_raw_, pending_, out_buf_;
+  // Returns false if the stream is lost.
+  bool Play(const float *samples, size_t count);
+
+  dsp::ChannelPicker picker_;
+  std::vector<float> in_pairs_, in_raw_, pending_, out_buf_, stereo_;
   size_t pending_pos_;
   int pending_rate_ = 0;
 };
