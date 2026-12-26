@@ -58,6 +58,8 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+            // A test build with ".test" is installed beside the released app.
+            applicationIdSuffix = System.getenv("SIGNALQUEST_ID_SUFFIX")
         }
     }
 }

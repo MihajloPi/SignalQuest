@@ -18,7 +18,7 @@ results=$({
   done
   "$LOOPBACK" --list |
     grep -vE ' (NULL|SSB|WWV|Freq.*|WEFAX.*)$' |
-    awk -v sstv="$sstv" '{ m = $1 % 1000; if (m != sstv % 1000 && $2 != "KG-STV") print sstv, $1 }'
+    awk -v sstv="$sstv" '{ m = $1 % 1000; if (m != sstv % 1000 && $2 != "KG-STV" && !/APT/) print sstv, $1 }'
 } | xargs -P "$(nproc)" -L1 "$SWITCH_SEND" 2>/dev/null)
 echo "$results" | grep -v '^PASS'
 echo "$(echo "$results" | grep -c '^PASS') passed"

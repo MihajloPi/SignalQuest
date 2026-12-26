@@ -55,7 +55,11 @@ These also apply to the pictures and the video in the [README](../README.md).
 Pictures: [the Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg),
 EUMETSAT; [the Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png),
 NASA; [aurora over Eielson Air Force Base](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg),
-United States Air Force. Texts: Wikipedia,
+United States Air Force; Hopetoun Falls by
+[Diliff](https://commons.wikimedia.org/wiki/User:Diliff),
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); a spring garden by Anita
+Martinz, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Both were cropped, got
+a callsign and were sent by radio sound. Texts: Wikipedia,
 [Slow-scan television](https://en.wikipedia.org/wiki/Slow-scan_television) and
 [Amateur radio](https://en.wikipedia.org/wiki/Amateur_radio),
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), shortened.

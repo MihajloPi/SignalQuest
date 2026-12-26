@@ -124,6 +124,22 @@ class ResolvedText {
   String get label => text.isEmpty ? source.text : text;
 }
 
+/// How a photo of another shape gets into the picture. It can be moved and
+/// resized from there.
+enum PhotoFit {
+  /// Fills the picture; what is too much is cut off.
+  fill('Fill'),
+
+  /// Shows the whole photo, with the background beside it.
+  fit('Fit'),
+
+  /// Shows the whole photo in the shape of the picture.
+  stretch('Stretch');
+
+  const PhotoFit(this.label);
+  final String label;
+}
+
 class PictureComposer extends ChangeNotifier {
   PictureComposer(this._prefs) {
     layouts = _loadLayouts();
@@ -148,10 +164,17 @@ class PictureComposer extends ChangeNotifier {
   /// True when there is something to send.
   bool ready = false;
 
-  static const maxZoom = 8.0;
+  static const minZoom = 0.1, maxZoom = 8.0;
 
-  /// 1 fills the picture; less shows more of a photo of another shape.
+  PhotoFit fit = PhotoFit.fill;
+
+  /// 1 is the size that [fit] gives.
   double zoom = 1;
+
+  static const maxWiden = 3.0;
+
+  /// The width is multiplied by this, but not the height.
+  double widen = 1;
 
   /// The shift of the photo, as a fraction of the picture.
   Offset pan = Offset.zero;
@@ -266,13 +289,28 @@ class PictureComposer extends ChangeNotifier {
   }
 
   void resetPhoto() {
-    zoom = 1;
-    pan = Offset.zero;
+    _centre();
+    fit = PhotoFit.fill;
     quarterTurns = 0;
     mirrored = false;
     brightness = contrast = saturation = 0;
     notifyListeners();
   }
+
+  void _centre() {
+    zoom = widen = 1;
+    pan = Offset.zero;
+  }
+
+  void setFit(PhotoFit value) => update(() {
+    fit = value;
+    _centre();
+  });
+
+  void turn() => update(() {
+    quarterTurns = (quarterTurns + 1) % 4;
+    _centre();
+  });
 
   void update(void Function() change) {
     change();
@@ -287,25 +325,48 @@ class PictureComposer extends ChangeNotifier {
   void removeText(int index) =>
       update(() => texts = [...texts]..removeAt(index));
 
-  /// Moves and zooms the photo in a picture of the shape [size].
-  void place(double newZoom, Offset newPan, Size size) => update(() {
+  /// The size of the photo in a picture of the shape [size].
+  Size? photoSize(Size size) {
     final photo = _photoSize;
+    if (photo == null) return null;
+    final x = size.width / photo.width, y = size.height / photo.height;
+    final (scaleX, scaleY) = switch (fit) {
+      PhotoFit.fill => (math.max(x, y), math.max(x, y)),
+      PhotoFit.fit => (math.min(x, y), math.min(x, y)),
+      PhotoFit.stretch => (x, y),
+    };
+    return Size(
+      photo.width * scaleX * zoom * widen,
+      photo.height * scaleY * zoom,
+    );
+  }
+
+  /// Moves and resizes the photo in a picture of the shape [size]. It may leave
+  /// the picture, but never completely.
+  void place(double newZoom, Offset newPan, Size size) => update(() {
+    zoom = newZoom.clamp(minZoom, maxZoom);
+    final photo = photoSize(size);
     if (photo == null) return;
-    final contain = math.min(
-      size.width / photo.width,
-      size.height / photo.height,
+    pan = Offset(
+      _placeAlong(newPan.dx, photo.width / size.width),
+      _placeAlong(newPan.dy, photo.height / size.height),
     );
-    final cover = math.max(
-      size.width / photo.width,
-      size.height / photo.height,
-    );
-    zoom = newZoom.clamp(contain / cover, maxZoom);
-    // Never moves an edge of the photo into the picture without need.
-    final scale = cover * zoom;
-    final x = math.max(0, photo.width * scale / size.width - 1) / 2;
-    final y = math.max(0, photo.height * scale / size.height - 1) / 2;
-    pan = Offset(newPan.dx.clamp(-x, x), newPan.dy.clamp(-y, y));
   });
+
+  /// Snaps to the centre and the edges. [length] is that of the photo, and all
+  /// are fractions of the picture.
+  static double _placeAlong(double pan, double length) {
+    const snap = 0.02, visible = 0.15;
+    final edge = (length - 1).abs() / 2;
+    for (final target in [0.0, edge, -edge]) {
+      if ((pan - target).abs() < snap) return target;
+    }
+    final most = (1 + length) / 2 - math.min(visible, length);
+    return pan.clamp(-most, most);
+  }
+
+  /// The width of the photo divided by its height, also without one.
+  double get aspectRatio => _photoSize?.aspectRatio ?? 4 / 3;
 
   /// After turning.
   Size? get _photoSize {
@@ -339,14 +400,12 @@ class PictureComposer extends ChangeNotifier {
       ..drawRect(Offset.zero & size, Paint()..color = Color(background));
     final photo = _photo, turned = _photoSize;
     if (photo != null && turned != null) {
-      final cover = math.max(
-        size.width / turned.width,
-        size.height / turned.height,
-      );
+      final shown = photoSize(size)!;
+      final scale = shown.width / turned.width;
       canvas
         ..save()
         ..translate(size.width * (0.5 + pan.dx), size.height * (0.5 + pan.dy))
-        ..scale(cover * zoom * (mirrored ? -1 : 1), cover * zoom)
+        ..scale(mirrored ? -scale : scale, shown.height / turned.height)
         ..rotate(quarterTurns * math.pi / 2)
         ..drawImage(
           photo,
@@ -491,6 +550,14 @@ class PictureComposer extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  static final _cq = RegExp(r'\bCQ\b', caseSensitive: false);
+  static final _contactTag = RegExp('<(CALL|RST)>');
+
+  /// The picture calls everyone, so there is no other station yet.
+  bool get callsEveryone =>
+      texts.any((t) => _cq.hasMatch(t.text)) &&
+      !texts.any((t) => _contactTag.hasMatch(t.text));
 
   /// Replaces the texts on the picture.
   void useLayout(PictureLayout layout) {

@@ -35,9 +35,11 @@ Turn off sounds and notifications on the phone, or they go on the air too.
 From top to bottom:
 
 - **Mode** (tap to change), the audio frequency, files, logbook, settings.
-- **Waterfall**: tap a signal to tune to it. The button in its corner zooms 2, 4
-  and 8 times around the tuned frequency; two fingers zoom and move it. It also shows your own signal while
-  you send.
+- **Waterfall**: tap a signal to tune to it. It shows 0 to 2700 Hz, or 5 kHz in APT. The buttons in its
+  corner zoom in 2, 4 and 8 times around the tuned frequency, or out to 5, 10 and 20 kHz;
+  two fingers zoom and move it. The modes only work below 4 kHz (APT up to 4.5 kHz). It
+  also shows your own signal while you send. Tablets show the spectrum above it: the
+  strength in dB above the noise.
 - **Level** and **Quality**. Reduce the volume of the radio if the level is at
   the right end.
 - **Auto**, **SQL** (squelch: hides text when there is no signal), and **REV**
@@ -72,10 +74,12 @@ RSID it hears. Both can be turned off in Settings.
 
 ### Auto
 
-With **Auto** on, the app waits until it recognizes a signal, decodes it, and
-waits again when the signal is gone. Text modes are recognized by their RSID, so
-stations that do not send one are missed. SSTV and KG-STV are recognized by their
-own start signals. With Auto off, the app listens only in the chosen mode.
+With **Auto** on, the app waits until it recognizes a signal, changes to its mode
+and turns Auto off, so that you can answer. Tap **Auto** again to wait for another
+signal. While the app receives in the background, Auto stays on and waits again
+when the signal is gone. Text modes are recognized by their RSID, so
+stations that do not send one are missed. SSTV, KG-STV and APT are recognized by
+their own signals. With Auto off, the app listens only in the chosen mode.
 
 ### Receiving in the background
 
@@ -125,21 +129,86 @@ zoomed (12 Hz at 4×). Zoom in to pick one of two stations close together.
 
 ## Pictures
 
-Choose an SSTV or KG-STV mode. The screen has an **RX** and a **TX** side. The picture
+Choose an SSTV, KG-STV or APT mode. The screen has an **RX** and a **TX** side. The picture
 quality of KG-STV is below its modes in the mode menu.
+
+The receiver recognizes the format of a picture, and the chosen mode changes to it, so that
+you answer in the same one.
+
+The callsign that many SSTV programs send after the picture (FSKID) is always decoded:
+it stands below the received picture and becomes **Their callsign**, unless you typed
+another one.
+
+The app also receives while you prepare a picture on the TX side, except while it
+transmits itself. A picture that arrives then grows in the upper left corner; tap it to
+change to the RX side. Yours is kept.
+
+Below the SSTV modes in the mode menu you choose how pictures are received, as in
+MMSSTV. A change applies from the next picture on.
+
+| Detector | Use |
+| --- | --- |
+| Hilbert transform | The most exact one for good signals; the default |
+| PLL | Between the other two in noise |
+| Zero crossing | The least noise in weak signals |
+
+**Differentiator** makes edges sharper, but also strengthens noise.
 
 1. On the TX side take a photo, choose one from the gallery, or use a plain
    background.
-2. **Edit** changes the crop, rotation, brightness, contrast and colour, and puts
+2. **Edit** changes the photo and puts
    text on the picture: your callsign, the other callsign, the report, your QTH
    or any text of your own. Drag texts to move them.
-3. **Layouts** puts a set of texts on the picture at once. Save your own set as a
-   layout to use it again with the next station.
+3. The buttons below the picture are layouts, which put a set of texts on it at
+   once: **CQ** calls everyone and needs neither a photo nor the other callsign,
+   **Report** and **73** are for the station you answer. **Layouts** saves your own
+   set or deletes one.
 4. To answer a picture you received, open it and tap the reply arrow: it goes small into
    a corner of the picture you send, and its sender's callsign is filled in.
    **Received picture** in the editor does the same. Tap the small picture to
    choose another corner or size, or drag it.
-5. **Send**. In SSTV a line moves over the picture and shows the progress.
+5. **Send**. On a phone the picture opens in its own window, where a line shows the
+   progress. The arrow at the top makes it small: a bar at the bottom shows the progress
+   while you use the other tabs, and a tap on it leads back. Leaving the app stops
+   sending.
+
+If there is noise above a picture that is arriving, tap the brush in its corner (**Clear**
+in WEFAX). What is on the screen disappears, and the rest of the picture still arrives.
+
+### Fitting the photo
+
+| Button in the editor | The photo |
+| --- | --- |
+| **Fill** | Fills the picture; what is too much is cut off |
+| **Fit** | Is shown whole, with the background beside it |
+| **Stretch** | Is shown whole, in the shape of the picture |
+
+From there, move it with one finger and resize it with two, or with the sliders **Size**
+and **Width**. It may also be smaller than the picture or partly outside. It snaps to the
+centre and the edges.
+
+### APT
+
+The NOAA satellites that sent APT are switched off, but the mode still works between
+stations and with recordings.
+
+- **NOAA APT** is what the satellites sent. The picture is sent twice, side by side, in
+  black and white.
+- **APT colour** sends the brightness first and the colour in the second half. Other
+  programs show it in black and white. SignalQuest recognizes it.
+- The picture has the shape of your photo and can be of any height. Each line takes half a
+  second. **Width** makes the picture narrower and so also shorter; the time is shown
+  beside it.
+- **Modulation**, below the modes: **Standard (AM)** is what the satellites sent, up to
+  4.5 kHz, for FM or a cable. **SSB (for HF)** fits into the filter of an SSB radio; set
+  the radio to USB. Both are received without choosing.
+- The picture grows from the top while it arrives.
+
+### On a tablet
+
+On a tablet in landscape the picture fills the right side, and the waterfall and the
+commands are on the left. Text modes are arranged in the same way: the received text and
+the box for typing are on the right.
 
 Received and sent pictures are saved in the app (the **Pictures** tab at the bottom) and in the phone's
 gallery, in `Pictures/SignalQuest`. Deleting one in the app keeps the copy in the
@@ -173,6 +242,20 @@ A radiogram is text with pictures in between, as sent by Shortwave Radiogram.
 Choose MFSK-16, 32, 64 or 128 and open **Radiogram**. Add texts and pictures in
 the order you want and send. The page shows how long it will take; small pictures
 save a lot of time.
+
+## Saved text
+
+The **Text** tab at the bottom keeps texts, with their pictures:
+
+| List | What it contains |
+| --- | --- |
+| Contacts | The text since the contact before, saved when you log a contact |
+| Received | Radiograms sent by SignalQuest, saved by themselves |
+| Sent | The radiograms you sent |
+
+**Save** above the received text keeps everything on the screen, for example a broadcast
+of Shortwave Radiogram: under Contacts if you sent something in it, otherwise under
+Received. An open text can be shared or deleted.
 
 ## Files
 

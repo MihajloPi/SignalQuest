@@ -15,6 +15,7 @@
 
 #include "android_audio.h"
 #include "configuration.h"
+#include "dsp/sound_spectrum.h"
 #include "fl_digi.h"
 #include "headless/engine.h"
 #include "monitor.h"
@@ -137,40 +138,44 @@ struct Store : headless::Listener {
     st.snr = snr;
   }
 
-  void OnSpectrum(const std::vector<double> &pwr, double peak) {
-    // The levels for the brightness are those of the whole waterfall, where a
-    // pixel is the strongest of its frequencies.
-    static float fine[FD_WF_HZ], db[FD_WF_WIDTH], sorted[FD_WF_WIDTH];
-    const int step = FD_WF_HZ / FD_WF_WIDTH;
-    for (int i = 0; i < FD_WF_HZ; i++)
-      fine[i] = 10 * log10(std::max(1e-14, i < (int)pwr.size() ? pwr[i] : 0));
-    for (int x = 0; x < FD_WF_WIDTH; x++)
-      db[x] = *std::max_element(fine + x * step, fine + (x + 1) * step);
+  // Only for the level; the waterfall shows more than the modems hear.
+  void OnSpectrum(const std::vector<double> &, double peak) {
+    std::lock_guard<std::mutex> l(m);
+    st.peak = peak;
+    UpdateMonitor();
+  }
+
+  // Adds a row to the waterfall. Has the power of each frequency.
+  void AddRow(const float *power) {
+    // The brightness depends on the noise where the modems listen.
+    const int kNoiseHz = 3000;
+    const int kStep = 4;
+    static float strongest[kNoiseHz / kStep];
+    float *end = strongest;
+    for (int i = 0; i < kNoiseHz; i += kStep)
+      *end++ = *std::max_element(power + i, power + i + kStep);
     std::lock_guard<std::mutex> l(m);
     double bottom;
     if (st.state >= (int)headless::State::kTransmitting) {
       // The own signal has no noise; show the range below its strongest part.
-      tx_top_db = std::max<double>(*std::max_element(db, db + FD_WF_WIDTH),
+      tx_top_db = std::max<double>(*std::max_element(strongest, end),
                                    tx_top_db - 0.2);
       bottom = tx_top_db - 40;
     } else {
       // Follow the noise floor so that the display suits any input level
-      std::copy(db, db + FD_WF_WIDTH, sorted);
-      std::nth_element(sorted, sorted + FD_WF_WIDTH / 2, sorted + FD_WF_WIDTH);
-      floor_db += 0.05 * (sorted[FD_WF_WIDTH / 2] - floor_db);
+      float *middle = strongest + (end - strongest) / 2;
+      std::nth_element(strongest, middle, end);
+      floor_db += 0.05 * (*middle - floor_db);
       bottom = floor_db;
       tx_top_db = -100;
     }
 
     wf_top = (wf_top + FD_WF_HEIGHT - 1) % FD_WF_HEIGHT;
     uint8_t *p = &wf[wf_top * FD_WF_HZ];
-    for (int i = 0; i < FD_WF_HZ; i++) {
-      const double v = (fine[i] - bottom + 3) / 45;
-      p[i] = std::lround(255 * std::clamp(v, 0.0, 1.0));
-    }
-    st.peak = peak;
+    const float scale = 255 / 45.0f, offset = (3 - bottom) * scale + 0.5f;
+    for (int i = 0; i < FD_WF_HZ; i++)
+      p[i] = std::min(255.0f, std::max(0.0f, power[i] * scale + offset));
     st.waterfall_seq++;
-    UpdateMonitor();
   }
   void OnRaster(const int *d, int len) {
     std::lock_guard<std::mutex> l(m);
@@ -228,6 +233,7 @@ struct Store : headless::Listener {
 };
 
 Store store;
+dsp::SoundSpectrum *sound_spectrum = 0;  // engine thread only
 AndroidAudio *audio = 0;
 std::thread engine;
 
@@ -252,7 +258,14 @@ API const char *FdModeAdifSubmode(int32_t i) {
 
 API void FdStart(int32_t input_device, int32_t output_device) {
   if (engine.joinable()) return;
-  if (!audio) audio = new AndroidAudio;
+  if (!audio) {
+    audio = new AndroidAudio;
+    sound_spectrum =
+        new dsp::SoundSpectrum([](const float *db) { store.AddRow(db); });
+    audio->on_sound = [](const float *samples, int count, int rate) {
+      sound_spectrum->Process(samples, count, rate);
+    };
+  }
   audio->input_device = input_device;
   audio->output_device = output_device;
   headless::SetAudio(audio);
@@ -342,7 +355,7 @@ API int32_t FdSetOption(const char *name, double v) {
   const std::string n(name);
   std::function<void()> f;
   if (n == "auto_mode")
-    f = [=] { headless::WatchPictures(v != 0); };
+    f = [=] { headless::WatchPictures(v != 0, v == 1); };
   else if (n == "squelch_on")
     f = [=] { progStatus.sqlonoff = v != 0; };
   else if (n == "squelch")
@@ -361,6 +374,16 @@ API int32_t FdSetOption(const char *name, double v) {
     f = [=] { progdefaults.CWspeed = std::min(100.0, std::max(5.0, v)); };
   else if (n == "cw_search")
     f = [=] { headless::SetCwSearch(v); };
+  else if (n == "sstv_detector")
+    f = [=] { headless::SstvModem::SetDetector((int)v); };
+  else if (n == "sstv_differentiator")
+    f = [=] { headless::SstvModem::SetDifferentiator(v != 0); };
+  else if (n == "apt_ssb")
+    f = [=] {
+      headless::AptModem::SetSsb(v != 0);
+      if (active_modem && active_modem->get_mode() == MODE_APT)
+        active_modem->set_freq(0);
+    };
   else if (n == "kgstv_scale")
     f = [=] { headless::KgstvModem::SetScale((int)v); };
   else if (n == "rtty_baud" || n == "rtty_shift" || n == "rtty_bits") {
@@ -404,23 +427,39 @@ API int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind) {
   return n;
 }
 
+// The frequencies of each pixel, at least one.
+struct PixelRanges {
+  PixelRanges(double first_hz, double hz_per_pixel) {
+    for (int x = 0; x < FD_WF_WIDTH; x++) {
+      from[x] = std::clamp((int)(first_hz + x * hz_per_pixel), 0, FD_WF_HZ - 1);
+      to[x] = std::clamp((int)(first_hz + (x + 1) * hz_per_pixel), from[x] + 1,
+                         FD_WF_HZ);
+    }
+  }
+  uint8_t Strongest(const uint8_t *row, int x) const {
+    return *std::max_element(row + from[x], row + to[x]);
+  }
+  int from[FD_WF_WIDTH], to[FD_WF_WIDTH];
+};
+
 API int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows, double first_hz,
                            double hz_per_pixel) {
-  // The frequencies of each pixel, at least one
-  int from[FD_WF_WIDTH], to[FD_WF_WIDTH];
-  for (int x = 0; x < FD_WF_WIDTH; x++) {
-    from[x] = std::clamp((int)(first_hz + x * hz_per_pixel), 0, FD_WF_HZ - 1);
-    to[x] = std::clamp((int)(first_hz + (x + 1) * hz_per_pixel), from[x] + 1,
-                       FD_WF_HZ);
-  }
+  const PixelRanges ranges(first_hz, hz_per_pixel);
   std::lock_guard<std::mutex> l(store.m);
   for (int row = 0; row < std::min(rows, FD_WF_HEIGHT); row++) {
     const uint8_t *p =
         &store.wf[(store.wf_top + row) % FD_WF_HEIGHT * FD_WF_HZ];
     for (int x = 0; x < FD_WF_WIDTH; x++, rgba += 4)
-      memcpy(rgba, store.palette[*std::max_element(p + from[x], p + to[x])], 4);
+      memcpy(rgba, store.palette[ranges.Strongest(p, x)], 4);
   }
   return store.st.waterfall_seq;
+}
+
+API void FdGetSpectrum(uint8_t *levels, double first_hz, double hz_per_pixel) {
+  const PixelRanges ranges(first_hz, hz_per_pixel);
+  std::lock_guard<std::mutex> l(store.m);
+  const uint8_t *row = &store.wf[store.wf_top * FD_WF_HZ];
+  for (int x = 0; x < FD_WF_WIDTH; x++) levels[x] = ranges.Strongest(row, x);
 }
 
 API void FdSetWaterfallColors(const uint8_t *rgb) {

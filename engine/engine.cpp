@@ -149,6 +149,7 @@ static const KgstvFormat kKgstvFormats[] = {
 
 static void ApplyVariant(int id) {
   const int variant = id / kVariantStep;
+  if (id % kVariantStep == MODE_APT) AptModem::SetTransmitFormat(variant == 1);
   if (id % kVariantStep == MODE_SSTV) SstvModem::SetTransmitFormat(variant);
   if (id % kVariantStep == MODE_KGSTV) {
     const KgstvFormat &format = kKgstvFormats[variant];
@@ -354,6 +355,8 @@ static modem *CreateModem(trx_mode m) {
       return new SstvModem;
     case MODE_KGSTV:
       return new KgstvModem;
+    case MODE_APT:
+      return new AptModem;
     case MODE_SSB:
       return new ssb;
     case MODE_NULL:
@@ -407,6 +410,9 @@ const std::vector<ModeInfo> &Modes() {
     list.push_back(
         ModeInfo{MODE_KGSTV + i * kVariantStep, format.name, "KG-STV", true});
   }
+  list.push_back(ModeInfo{MODE_APT, "NOAA APT", "APT", true});
+  list.push_back(
+      ModeInfo{MODE_APT + kVariantStep, "APT colour", "APT", true});
   for (auto &g : groups)
     for (int m = g.first; m <= g.last; m++) {
       bool found = false;
@@ -426,6 +432,14 @@ static void Tuned() {
   if (active_modem->get_mode() != MODE_FMT) return;
   progStatus.FMT_unk_freq = active_modem->get_freq();
   static_cast<fmt *>(active_modem)->reset_unknown();
+}
+
+static void ModeChanged(int id) {
+  rx_chars.reset();
+  ForgetCwSpeed();
+  cw_memory.Reset();
+  mode_id = id;
+  listener->OnMode(id);
 }
 
 static void ApplyPendingMode() {
@@ -463,12 +477,8 @@ static void ApplyPendingMode() {
       next->set_sigsearch(SIGSEARCH);
   }
   active_modem->rx_init();
-  rx_chars.reset();
-  ForgetCwSpeed();
-  cw_memory.Reset();
   Tuned();
-  mode_id = id;
-  listener->OnMode(id);
+  ModeChanged(id);
 }
 
 static CwSpeed cw_speed;
@@ -494,10 +504,43 @@ static void SetState(state_t s) {
 
 static PictureWatch picture_watch;
 static bool watch_pictures = false;
+static bool follow_pictures = false;
 
-void WatchPictures(bool on) {
+void WatchPictures(bool on, bool follow) {
+  if (on != watch_pictures) picture_watch.Reset();
   watch_pictures = on;
-  picture_watch.Reset();
+  follow_pictures = on && follow;
+}
+
+/// Changes to the mode of a picture without interrupting it.
+static void FollowPicture() {
+  int id;
+  std::unique_ptr<PictureModem> next = picture_watch.Take(&id);
+  if (!next) return;
+  modem *old = active_modem;
+  *mode_info[old->get_mode()].modem = 0;
+  active_modem = next.release();
+  *mode_info[active_modem->get_mode()].modem = active_modem;
+  delete old;
+  static_cast<PictureModem *>(active_modem)->Adopt();
+  active_modem->set_freq(0);
+  ApplyVariant(id);
+  ModeChanged(id);
+}
+
+/// Picture modes receive all of their formats. The one that arrives becomes the
+/// chosen one, so that the answer is sent in it.
+static void FollowFormat() {
+  static int followed = -1;
+  const trx_mode m = active_modem->get_mode();
+  const int id = m == MODE_SSTV || m == MODE_KGSTV || m == MODE_APT
+                     ? static_cast<PictureModem *>(active_modem)->received_mode()
+                     : -1;
+  if (id == followed) return;
+  followed = id;
+  if (id < 0 || id == mode_id || pending_mode >= 0) return;
+  ApplyVariant(id);
+  ModeChanged(id);
 }
 
 static int reported_bandwidth = -1;
@@ -592,10 +635,11 @@ static void receive_block() {
     own_speed = progdefaults.CWspeed;
   }
   active_modem->rx_process(buf, n);
+  FollowFormat();
   if (cw && cw_memory.TakeDue()) DecodeCwAgain(rate);
   if (watch_pictures) {
-    const int mode = active_modem->get_mode();
-    picture_watch.Listen(fbuf, n, rate, mode != MODE_SSTV, mode != MODE_KGSTV);
+    picture_watch.Listen(fbuf, n, rate, active_modem->get_mode());
+    if (follow_pictures && pending_mode < 0) FollowPicture();
   }
   if (progdefaults.rsid) ReedSolomon->receive(fbuf, n);
 }
@@ -810,8 +854,9 @@ static void FinishModeChange() {
 void Transmit(const std::string &s, bool end) {
   Post([=] {
     FinishModeChange();
-    // An SSTV picture has to be chosen first
+    // An SSTV or APT picture has to be chosen first
     if (!active_modem || active_modem->get_mode() == MODE_SSTV ||
+        active_modem->get_mode() == MODE_APT ||
         !CanTransmit(active_modem->get_mode()))
       return;
     for (size_t i = 0; i < s.size();) {
@@ -825,6 +870,9 @@ void Transmit(const std::string &s, bool end) {
   });
 }
 
+// More than an hour of APT.
+static const size_t kMaxRows = 10000;
+
 bool PictureSize(int mode, int *width, int *height) {
   switch (mode % kVariantStep) {
     case MODE_SSTV:
@@ -833,6 +881,10 @@ bool PictureSize(int mode, int *width, int *height) {
     case MODE_KGSTV:
       *width = 320;
       *height = 240;
+      return true;
+    case MODE_APT:
+      *width = apt::kChannelWidth;
+      *height = 0;
       return true;
     default:
       return false;
@@ -872,7 +924,12 @@ void TransmitPicture(std::vector<unsigned char> rgb) {
     int width;
     int height;
     if (trx_state != STATE_RX || !PictureSize(mode_id, &width, &height) ||
-        rgb.size() != static_cast<size_t>(width * height * 3)) {
+        rgb.empty()) {
+      return;
+    }
+    const size_t row = width * 3;
+    if (height > 0 ? rgb.size() != row * height
+                   : rgb.size() % row != 0 || rgb.size() > row * kMaxRows) {
       return;
     }
     static_cast<PictureModem *>(active_modem)->set_picture(rgb);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -19,10 +20,12 @@ class PixelView extends StatefulWidget {
     required this.width,
     required this.height,
     this.fit = BoxFit.fill,
+    this.alignment = Alignment.center,
   });
   final Uint8List rgba;
   final int width, height;
   final BoxFit fit;
+  final Alignment alignment;
 
   @override
   State<PixelView> createState() => _PixelViewState();
@@ -83,6 +86,7 @@ class _PixelViewState extends State<PixelView> {
   Widget build(BuildContext context) => RawImage(
     image: _image,
     fit: widget.fit,
+    alignment: widget.alignment,
     filterQuality: FilterQuality.low,
   );
 }
@@ -90,8 +94,15 @@ class _PixelViewState extends State<PixelView> {
 /// Waterfall with a frequency scale. Tap or drag to tune; two fingers or the
 /// button zoom.
 class WaterfallView extends StatefulWidget {
-  const WaterfallView({super.key, required this.controller});
+  const WaterfallView({
+    super.key,
+    required this.controller,
+    this.spectrum = false,
+  });
   final Controller controller;
+
+  /// Shows the signal strength as a line above the waterfall.
+  final bool spectrum;
 
   @override
   State<WaterfallView> createState() => _WaterfallViewState();
@@ -105,7 +116,7 @@ class _WaterfallViewState extends State<WaterfallView> {
 
   /// Two fingers were down. The last one to leave does not tune.
   bool _pinched = false;
-  WaterfallRange _start = WaterfallRange.all;
+  WaterfallRange _start = WaterfallRange.standard;
   double _startHz = 0;
 
   double _hz(Offset p, WaterfallRange range) {
@@ -126,23 +137,51 @@ class _WaterfallViewState extends State<WaterfallView> {
     if (d.pointerCount < 2) return _tune(d.localFocalPoint);
     // The frequency between the fingers stays there.
     final span = (_start.span / d.scale).clamp(
-      waterfallHz / WaterfallRange.maxZoom,
+      WaterfallRange.standard.span / WaterfallRange.maxZoom,
       waterfallHz,
     );
     final part = d.localFocalPoint.dx / context.size!.width;
     _image.range = WaterfallRange.around(_startHz + (0.5 - part) * span, span);
   }
 
-  /// To the next of 1, 2, 4 and 8 times, then back to all.
-  void _zoom() {
+  void _show(double span) {
+    const standard = WaterfallRange.standard;
+    final hz = _c.status.frequency;
+    _image.range = span == standard.span && standard.contains(hz)
+        ? standard
+        : WaterfallRange.around(hz, span);
+  }
+
+  /// To the next of 1, 2, 4 and 8 times, then back to 1.
+  void _zoomIn() {
+    if (_image.range.zoom < 0.99) return _show(_widerSpans.lastWhere(_isLess));
     var zoom = 1.0;
     while (zoom <= _image.range.zoom + 0.01) {
       zoom *= 2;
     }
     if (zoom > WaterfallRange.maxZoom) zoom = 1;
-    _image.range = WaterfallRange.around(
-      _c.status.frequency,
-      waterfallHz / zoom,
+    _show(WaterfallRange.standard.span / zoom);
+  }
+
+  static final _widerSpans = [
+    WaterfallRange.standard.span,
+    5000.0,
+    10000.0,
+    waterfallHz,
+  ];
+
+  bool _isLess(double span) => span < _image.range.span - 1;
+
+  void _zoomOut() {
+    final span = _image.range.span;
+    // From twice to once and so on, then to more than the modems hear.
+    _show(
+      span < WaterfallRange.standard.span - 1
+          ? math.min(span * 2, WaterfallRange.standard.span)
+          : _widerSpans.firstWhere(
+              (wider) => wider > span + 1,
+              orElse: () => waterfallHz,
+            ),
     );
   }
 
@@ -167,16 +206,23 @@ class _WaterfallViewState extends State<WaterfallView> {
               fit: StackFit.expand,
               children: [
                 const ColoredBox(color: Color(0xFF000018)),
-                RepaintBoundary(
-                  child: CustomPaint(painter: _RowsPainter(_image)),
-                ),
-                RepaintBoundary(
-                  child: ListenableBuilder(
-                    listenable: _image,
-                    builder: (context, _) =>
-                        CustomPaint(painter: _ScalePainter(_image.range)),
-                  ),
-                ),
+                if (widget.spectrum)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            key: const Key('spectrum'),
+                            painter: _SpectrumPainter(_c.spectrum),
+                          ),
+                        ),
+                      ),
+                      Expanded(flex: 2, child: _rows()),
+                    ],
+                  )
+                else
+                  _rows(),
                 ListenableBuilder(
                   listenable: Listenable.merge([_c, _c.live, _image]),
                   builder: (context, _) => CustomPaint(
@@ -198,22 +244,58 @@ class _WaterfallViewState extends State<WaterfallView> {
         child: ListenableBuilder(
           listenable: _image,
           builder: (context, _) {
-            final zoom = _image.range.zoom;
+            final range = _image.range, zoom = range.zoom;
             final text = zoom.toStringAsFixed(
               (zoom - zoom.round()).abs() < 0.05 ? 0 : 1,
             );
-            return TextButton.icon(
-              key: const Key('zoom'),
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: Colors.black54,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: _zoom,
-              icon: const Icon(Icons.zoom_in, size: 18),
-              label: Text('$text×', semanticsLabel: 'Zoom $text times'),
+            final style = TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: Colors.black54,
+              visualDensity: VisualDensity.compact,
+            );
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: const Key('zoom out'),
+                  tooltip: 'Show more frequencies',
+                  style: style,
+                  onPressed: range.span < waterfallHz ? _zoomOut : null,
+                  icon: const Icon(Icons.zoom_out, size: 18),
+                ),
+                TextButton.icon(
+                  key: const Key('zoom'),
+                  style: style,
+                  onPressed: _zoomIn,
+                  icon: const Icon(Icons.zoom_in, size: 18),
+                  // The buttons stay in their places for the next tap.
+                  label: SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(50),
+                    child: zoom < 0.99
+                        ? Text(
+                            '${(range.span / 1000).round()} kHz',
+                            softWrap: false,
+                          )
+                        : Text('$text×', semanticsLabel: 'Zoom $text times'),
+                  ),
+                ),
+              ],
             );
           },
+        ),
+      ),
+    ],
+  );
+
+  Widget _rows() => Stack(
+    fit: StackFit.expand,
+    children: [
+      RepaintBoundary(child: CustomPaint(painter: _RowsPainter(_image))),
+      RepaintBoundary(
+        child: ListenableBuilder(
+          listenable: _image,
+          builder: (context, _) =>
+              CustomPaint(painter: _ScalePainter(_image.range)),
         ),
       ),
     ],
@@ -236,6 +318,54 @@ class _RowsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RowsPainter old) => old.image != image;
+}
+
+class _SpectrumPainter extends CustomPainter {
+  _SpectrumPainter(this.line) : super(repaint: line);
+  final SpectrumLine line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const span = SpectrumLine.topDb - SpectrumLine.bottomDb;
+    final grid = Paint()..color = Colors.white24;
+    for (var db = 0; db <= 40; db += 10) {
+      final y = size.height * (SpectrumLine.topDb - db) / span;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+      if (db % 20 != 0) continue;
+      final label = TextPainter(
+        text: TextSpan(
+          text: db == 0 ? '0 dB' : '$db',
+          style: const TextStyle(color: Colors.white70, fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label
+        ..paint(canvas, Offset(3, db == 0 ? y - label.height : y))
+        ..dispose();
+    }
+    final levels = line.levels;
+    final outline = Path();
+    for (var i = 0; i < levels.length; i++) {
+      final x = size.width * (i + 0.5) / levels.length;
+      final y = size.height * (1 - levels[i]);
+      i == 0 ? outline.moveTo(x, y) : outline.lineTo(x, y);
+    }
+    final area = Path.from(outline)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas
+      ..drawPath(area, Paint()..color = const Color(0x5540C4FF))
+      ..drawPath(
+        outline,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = const Color(0xFF80D8FF),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_SpectrumPainter old) => old.line != line;
 }
 
 class _MarkerPainter extends CustomPainter {
@@ -290,6 +420,9 @@ class _ScalePainter extends CustomPainter {
       100,
       200,
       500,
+      1000,
+      2000,
+      5000,
     ].firstWhere((step) => range.span / step <= 7.5);
     for (
       var hz = (range.first ~/ step + 1) * step;
@@ -300,7 +433,7 @@ class _ScalePainter extends CustomPainter {
       canvas.drawLine(Offset(tx, 12), Offset(tx, 16), tick);
       final label = TextPainter(
         text: TextSpan(
-          text: '$hz',
+          text: hz < 10000 ? '$hz' : '${hz ~/ 1000}k',
           style: const TextStyle(color: Colors.white, fontSize: 10),
         ),
         textDirection: TextDirection.ltr,

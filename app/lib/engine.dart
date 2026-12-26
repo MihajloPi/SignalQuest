@@ -14,8 +14,8 @@ import 'package:ffi/ffi.dart';
 const waterfallWidth = 750;
 const waterfallHeight = 160;
 
-/// The audio frequencies of the whole waterfall, from 0.
-const waterfallHz = 3000.0;
+/// The audio frequencies that the waterfall can show, from 0.
+const waterfallHz = 20000.0;
 
 /// The part of the waterfall that is shown.
 class WaterfallRange {
@@ -23,16 +23,20 @@ class WaterfallRange {
 
   /// [span] Hz, as near to [center] as possible.
   factory WaterfallRange.around(double center, double span) {
-    final s = span.clamp(waterfallHz / maxZoom, waterfallHz);
+    final s = span.clamp(standard.span / maxZoom, waterfallHz);
     return WaterfallRange((center - s / 2).clamp(0, waterfallHz - s), s);
   }
 
-  static const all = WaterfallRange(0, waterfallHz);
+  /// What an SSB radio lets through, zoomed 1 time.
+  static const standard = WaterfallRange(0, 2700);
+
+  /// Both sidebands of a satellite picture.
+  static const apt = WaterfallRange(0, 5000);
   static const maxZoom = 8.0;
 
   final double first, span;
   double get last => first + span;
-  double get zoom => waterfallHz / span;
+  double get zoom => standard.span / span;
   bool contains(double hz) => hz >= first && hz <= last;
 
   @override
@@ -45,7 +49,7 @@ class WaterfallRange {
 enum EngineState { stopped, receiving, transmitting, tuning }
 
 /// The chosen mode, or a receiver that listens in the automatic mode.
-enum PictureSource { mode, sstv, kgstv }
+enum PictureSource { mode, sstv, kgstv, apt }
 
 enum TextKind {
   rx,
@@ -83,6 +87,55 @@ class PictureData {
   const PictureData(this.width, this.height, this.rgba);
   final int width, height;
   final Uint8List rgba;
+
+  /// Without the empty rows at the end.
+  int get usedRows {
+    var i = rgba.length - 1;
+    // The fourth value of each pixel is its opacity.
+    while (i >= 0 && (i % 4 == 3 || rgba[i] == 0)) {
+      i--;
+    }
+    return i < 0 ? 0 : i ~/ (width * 4) + 1;
+  }
+
+  /// Without the rows above [row], or null if there are no others.
+  PictureData? from(int row) => row >= height
+      ? null
+      : PictureData(
+          width,
+          height - row,
+          Uint8List.sublistView(rgba, row * width * 4),
+        );
+
+  /// Black where it is the same as in [old].
+  PictureData changedSince(Uint8List old) {
+    final changed = Uint8List.fromList(rgba);
+    for (var i = 0; i + 3 < changed.length && i + 3 < old.length; i += 4) {
+      if (changed[i] == old[i] &&
+          changed[i + 1] == old[i + 1] &&
+          changed[i + 2] == old[i + 2]) {
+        changed.fillRange(i, i + 3, 0);
+      }
+    }
+    return PictureData(width, height, changed);
+  }
+
+  /// In the middle of black rows of [rowWidth] pixels.
+  PictureData centredIn(int rowWidth) {
+    if (rowWidth <= width) return this;
+    final wide = Uint8List(rowWidth * height * 4);
+    final left = (rowWidth - width) ~/ 2;
+    for (var y = 0; y < height; y++) {
+      final from = y * width * 4;
+      wide.setRange(
+        (y * rowWidth + left) * 4,
+        (y * rowWidth + left + width) * 4,
+        rgba,
+        from,
+      );
+    }
+    return PictureData(rowWidth, height, wide);
+  }
 }
 
 /// Stands for a picture in the text of a radiogram.
@@ -173,7 +226,8 @@ abstract class Engine {
   void transmit(String text, {required bool end});
   void tune();
 
-  /// The size of the pictures that a mode sends, or null if it sends none.
+  /// The size of the pictures that a mode sends, or null if it sends none. A
+  /// height of 0 stands for any height.
   ({int width, int height})? pictureSize(int mode);
 
   /// Sends RGBA pixels of that size.
@@ -191,6 +245,10 @@ abstract class Engine {
   /// The newest rows of the waterfall as RGBA, newest first, and the number of
   /// all rows so far.
   ({int total, Uint8List rgba}) waterfall(int rows, WaterfallRange range);
+
+  /// The signal strength in the newest row, [waterfallWidth] bytes: 0 is 3 dB
+  /// below the noise and 255 is 42 dB above it.
+  Uint8List spectrum(WaterfallRange range);
 
   /// Sets 256 colors of 3 bytes, from no signal to the strongest one.
   void setWaterfallColors(Uint8List palette);
@@ -429,6 +487,11 @@ class NativeEngine implements Engine {
         Int32 Function(Pointer<Uint8>, Int32, Double, Double),
         int Function(Pointer<Uint8>, int, double, double)
       >('FdGetWaterfall');
+  late final _getSpectrum = _lib
+      .lookupFunction<
+        Void Function(Pointer<Uint8>, Double, Double),
+        void Function(Pointer<Uint8>, double, double)
+      >('FdGetSpectrum');
   late final _getPicture = _pictureReader('FdGetPicture');
   late final _getSavedPicture = _pictureReader('FdGetSavedPicture');
 
@@ -575,6 +638,12 @@ class NativeEngine implements Engine {
       total: total,
       rgba: Uint8List.fromList(_wf.asTypedList(waterfallWidth * rows * 4)),
     );
+  }
+
+  @override
+  Uint8List spectrum(WaterfallRange range) {
+    _getSpectrum(_wf, range.first, range.span / waterfallWidth);
+    return Uint8List.fromList(_wf.asTypedList(waterfallWidth));
   }
 
   @override

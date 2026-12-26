@@ -1,6 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -14,12 +15,17 @@ import 'macros.dart';
 import 'picture_composer.dart';
 import 'picture_editor.dart';
 import 'picture_gallery.dart';
+import 'sending_view.dart';
 import 'waterfall.dart';
 
-/// Receives and sends pictures with SSTV and KG-STV.
+/// Receives and sends pictures with SSTV, KG-STV and APT.
 class PictureModeView extends StatefulWidget {
-  const PictureModeView({super.key, required this.controller});
+  const PictureModeView({super.key, required this.controller, this.arrange});
   final Controller controller;
+
+  /// Places the picture and what belongs to it on a wide screen. Without it
+  /// they stand below each other.
+  final Widget Function(Widget picture, List<Widget> controls)? arrange;
 
   @override
   State<PictureModeView> createState() => _PictureModeViewState();
@@ -37,12 +43,21 @@ class _PictureModeViewState extends State<PictureModeView> {
   void initState() {
     super.initState();
     c.picture.addListener(_onPicture);
+    c.sendingPicture.addListener(_onSending);
   }
 
   @override
   void dispose() {
     c.picture.removeListener(_onPicture);
+    c.sendingPicture.removeListener(_onSending);
     super.dispose();
+  }
+
+  void _onSending() {
+    // Beside the waterfall of a tablet the picture is large enough.
+    if (widget.arrange == null && c.sendingPicture.value != null) {
+      unawaited(SendingPage.open(context, c));
+    }
   }
 
   void _onPicture() {
@@ -72,7 +87,7 @@ class _PictureModeViewState extends State<PictureModeView> {
 
   Future<void> _send() async {
     final mode = c.status.mode;
-    final size = c.engine.pictureSize(mode);
+    final size = c.pictureSize;
     if (size == null || _rendering) return;
     if (c.station['mycall']!.isEmpty) {
       _tell('Fill in your callsign in Settings');
@@ -80,7 +95,9 @@ class _PictureModeViewState extends State<PictureModeView> {
     }
     final texts = PictureComposer.resolve(c, composer.texts);
     if (texts.any((t) => t.missing == Missing.theirCall)) {
-      _tell("Enter the other station's callsign, or choose another layout");
+      _tell(
+        "Enter the other station's callsign, or choose CQ to call everyone",
+      );
       return;
     }
     _rendering = true;
@@ -98,65 +115,216 @@ class _PictureModeViewState extends State<PictureModeView> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: c.showSentPictures,
-    builder: (context, sent, _) => LayoutBuilder(
-      builder: (context, box) {
-        // The row of older pictures gives way to the current one.
-        final strip = box.maxHeight > 300;
-        return Column(
+    builder: (context, sent, _) {
+      final picture = sent
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                _composition(),
+                if (_unseen && !c.transmitting) _preview(),
+              ],
+            )
+          : _received();
+      if (widget.arrange case final arrange?) {
+        return arrange(picture, [
+          _sides(sent),
+          ..._controls(sent),
+          PictureStrip(controller: c, sent: sent),
+        ]);
+      }
+      return LayoutBuilder(
+        builder: (context, box) => Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: SegmentedButton<bool>(
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                segments: [
-                  ButtonSegment(
-                    value: false,
-                    icon: Badge(
-                      isLabelVisible: _unseen,
-                      child: const Icon(Icons.call_received),
-                    ),
-                    label: const Text('RX received'),
-                  ),
-                  const ButtonSegment(
-                    value: true,
-                    icon: Icon(Icons.call_made),
-                    label: Text('TX send'),
-                  ),
-                ],
-                selected: {sent},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) {
-                  _unseen = false;
-                  c.showSentPictures.value = s.single;
-                },
-              ),
-            ),
-            Expanded(child: sent ? _composition() : _received()),
-            if (c.status.state == EngineState.transmitting)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: LinearProgressIndicator(value: c.status.txPercent / 100),
-              ),
-            if (sent && c.mode?.group == 'SSTV')
-              Padding(
-                // The labels stand on the upper edge of the fields.
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: ContactFields(controller: c),
-              ),
-            if (sent) _transmitBar() else if (c.transmitting) _stopButton(),
-            if (strip) ...[
+            _sides(sent),
+            Expanded(child: picture),
+            ..._controls(sent),
+            // The row of older pictures gives way to the current one.
+            if (box.maxHeight > 300) ...[
               PictureStrip(controller: c, sent: sent),
               const SizedBox(height: 6),
             ],
           ],
-        );
+        ),
+      );
+    },
+  );
+
+  Widget _sides(bool sent) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: SegmentedButton<bool>(
+      style: const ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      segments: [
+        ButtonSegment(
+          value: false,
+          icon: Badge(
+            isLabelVisible: _unseen,
+            child: const Icon(Icons.call_received),
+          ),
+          label: const Text('RX received'),
+        ),
+        const ButtonSegment(
+          value: true,
+          icon: Icon(Icons.call_made),
+          label: Text('TX send'),
+        ),
+      ],
+      selected: {sent},
+      showSelectedIcon: false,
+      onSelectionChanged: (s) {
+        _unseen = false;
+        c.showSentPictures.value = s.single;
       },
+    ),
+  );
+
+  List<Widget> _controls(bool sent) => [
+    if (c.status.state == EngineState.transmitting)
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: LinearProgressIndicator(value: c.status.txPercent / 100),
+      ),
+    if (sent) ...[
+      _layoutBar(),
+      if (c.pictureTime != null) _sizeBar(),
+      if (c.mode?.group != 'KG-STV')
+        ListenableBuilder(
+          listenable: composer,
+          builder: (_, _) => composer.callsEveryone
+              ? const SizedBox()
+              : Padding(
+                  // The labels stand on the upper edge of the fields.
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: ContactFields(controller: c),
+                ),
+        ),
+      _transmitBar(),
+    ] else ...[
+      if (c.pictureCall.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'From ${c.pictureCall}',
+            key: const Key('heard call'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+      if (c.transmitting) StopButton(controller: c),
+    ],
+  ];
+
+  /// Less width also means fewer lines, because the shape stays the same.
+  Widget _sizeBar() => ListenableBuilder(
+    listenable: composer,
+    builder: (context, _) {
+      final size = c.pictureSize, time = c.pictureTime;
+      if (size == null || time == null) return const SizedBox();
+      final seconds = (time.inSeconds % 60).toString().padLeft(2, '0');
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          spacing: 12,
+          children: [
+            const Text('Width'),
+            DropdownButton<double>(
+              key: const Key('picture width'),
+              value: c.pictureWidth,
+              isDense: true,
+              items: [
+                for (final part in Controller.pictureWidths)
+                  DropdownMenuItem(
+                    value: part,
+                    child: Text('${(100 * part).round()}%'),
+                  ),
+              ],
+              onChanged: c.transmitting ? null : (v) => c.pictureWidth = v!,
+            ),
+            Expanded(
+              child: Text(
+                '${size.width} × ${size.height}, ${time.inMinutes}:$seconds min',
+                key: const Key('picture time'),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  /// What the picture says: a CQ, a report and so on.
+  Widget _layoutBar() => ListenableBuilder(
+    listenable: composer,
+    builder: (_, _) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final layout in composer.layouts)
+            ChoiceChip(
+              key: ValueKey('layout ${layout.name}'),
+              label: Text(layout.name),
+              visualDensity: VisualDensity.compact,
+              showCheckmark: false,
+              selected: layout.name == composer.layoutName,
+              onSelected: c.transmitting
+                  ? null
+                  : (_) {
+                      // Without a photo it goes on a plain background.
+                      if (!composer.ready) {
+                        composer.useBackground(composer.background);
+                      }
+                      composer.useLayout(layout);
+                    },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  /// A picture that arrives while the user prepares one to send.
+  Widget _preview() => Align(
+    alignment: Alignment.topLeft,
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Material(
+        elevation: 4,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          key: const Key('incoming preview'),
+          onTap: () {
+            _unseen = false;
+            c.showSentPictures.value = false;
+          },
+          child: ValueListenableBuilder(
+            valueListenable: c.picture,
+            builder: (_, picture, _) => picture == null
+                ? const SizedBox()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 128,
+                        height: 128 * picture.height / picture.width,
+                        child: PixelView(
+                          rgba: picture.rgba,
+                          width: picture.width,
+                          height: picture.height,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Text('Received'),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     ),
   );
 
@@ -167,7 +335,9 @@ class _PictureModeViewState extends State<PictureModeView> {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                c.mode?.group == 'SSTV'
+                c.mode?.group == 'APT'
+                    ? 'Waiting for a picture.'
+                    : c.mode?.group == 'SSTV'
                     ? 'Waiting for a picture. The format of the other station '
                           'is recognized by itself; the mode chosen above is '
                           'for sending.'
@@ -176,31 +346,64 @@ class _PictureModeViewState extends State<PictureModeView> {
               ),
             ),
           )
-        : InteractiveViewer(
-            maxScale: 6,
-            child: SizedBox.expand(
-              child: PixelView(
-                key: const Key('received picture'),
-                rgba: picture.rgba,
-                width: picture.width,
-                height: picture.height,
-                fit: BoxFit.contain,
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              InteractiveViewer(
+                maxScale: 6,
+                child: LayoutBuilder(
+                  builder: (_, box) {
+                    // The height of a satellite picture is only known at its end.
+                    // It grows from the top, then the newest lines are visible.
+                    final grows = c.mode?.group == 'APT';
+                    final arriving = grows && c.pictureArriving;
+                    final isTall =
+                        box.maxWidth * picture.height / picture.width >
+                        box.maxHeight;
+                    return SizedBox.expand(
+                      child: PixelView(
+                        key: const Key('received picture'),
+                        rgba: picture.rgba,
+                        width: picture.width,
+                        height: picture.height,
+                        fit: arriving ? BoxFit.fitWidth : BoxFit.contain,
+                        alignment: !grows
+                            ? Alignment.center
+                            : arriving && isTall
+                            ? Alignment.bottomCenter
+                            : Alignment.topCenter,
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton.filledTonal(
+                  key: const Key('clear picture'),
+                  tooltip:
+                      'Clear what is on the screen. The rest of the picture '
+                      'still appears',
+                  onPressed: c.clearPicture,
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                ),
+              ),
+            ],
           ),
   );
 
   Widget _composition() => ListenableBuilder(
     listenable: composer,
     builder: (context, _) {
-      final size = c.engine.pictureSize(c.status.mode);
+      final size = c.pictureSize;
       if (!composer.ready || size == null) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              'Take a photo, choose one from the gallery, or write on a plain '
-              'background.'
+              'Take a photo or choose one from the gallery. CQ and the other '
+              'layouts below also work without a photo.'
               '${composer.inset == null ? '' : ' The received picture will be '
                         'in its corner.'}',
               textAlign: TextAlign.center,
@@ -278,22 +481,11 @@ class _PictureModeViewState extends State<PictureModeView> {
                 label: const Text('Send'),
               )
             else
-              _stopButton(),
+              StopButton(controller: c),
           ],
         ),
       );
     },
-  );
-
-  Widget _stopButton() => FilledButton.icon(
-    key: const Key('stop picture'),
-    style: FilledButton.styleFrom(
-      backgroundColor: Theme.of(context).colorScheme.error,
-      foregroundColor: Theme.of(context).colorScheme.onError,
-    ),
-    onPressed: c.stopTransmitting,
-    icon: const Icon(Icons.stop),
-    label: const Text('Stop'),
   );
 }
 

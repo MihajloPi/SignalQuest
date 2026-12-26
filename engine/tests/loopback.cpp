@@ -6,7 +6,9 @@
 //   loopback <mode id> [noise rms relative to signal peak = 0.02] [signal peak
 //   = 0.5]
 //   loopback --rsid <mode id> [...]
-//   loopback --auto <mode id> [...]   receives in the automatic mode
+//   loopback --auto <mode id> [...]   receives in the automatic mode, which
+//                                     changes to the mode of the signal
+//   loopback --watch <mode id> [...]  the same without changing for pictures
 // The last form identifies the mode with RSID and listens in another mode and
 // on another frequency, so the receiver has to change to the right one.
 // Exits 0 when the text is recovered.
@@ -27,6 +29,7 @@
 #include <map>
 #include <random>
 
+#include "apt/apt_codec.h"
 #include "configuration.h"
 #include "globals.h"
 #include "headless/engine.h"
@@ -47,7 +50,8 @@ static bool IsTone(int m) { return m == MODE_ANALYSIS || m == MODE_FMT; }
 static bool IsSilent(int m) { return m == MODE_SSB || m == MODE_NULL; }
 
 static bool IsPicture(int m) {
-  return m % kVariantStep == MODE_SSTV || m % kVariantStep == MODE_KGSTV;
+  m %= kVariantStep;
+  return m == MODE_SSTV || m == MODE_KGSTV || m == MODE_APT;
 }
 
 // Smooth colours: the picture modes have little colour resolution
@@ -56,6 +60,8 @@ static int PicturePixel(int x, int y, int w, int h, int channel) {
          : channel == 1 ? 60 + 150 * y / h
                         : 210 - 150 * x / w;
 }
+
+const int kAptRows = 120;
 
 // Test picture: white margin-free page of dark blocks that differ per row
 const int kFaxRows = 160;
@@ -85,6 +91,7 @@ struct Loop : AudioIO, Listener {
     if (IsPicture(last_mode)) {
       int w, h;
       PictureSize(last_mode, &w, &h);
+      if (h == 0) h = kAptRows;
       std::vector<unsigned char> rgb;
       for (int i = 0; i < w * h * 3; i++)
         rgb.push_back(PicturePixel(i / 3 % w, i / 3 / w, w, h, i % 3));
@@ -227,11 +234,22 @@ struct Loop : AudioIO, Listener {
   /// Mean difference between the sent and the received picture. The black and
   /// white modes only send the brightness.
   double PictureError(bool mono) {
+    // APT begins with black lines, some of which may be lost.
+    if (fax_w % apt::kChannelWidth == 0) {
+      const size_t row = 3 * fax_w;
+      fax_rx.erase(
+          fax_rx.begin(),
+          fax_rx.begin() + std::min(fax_rx.size(), apt::kLeadLines * row));
+      fax_rx.resize(std::min(fax_rx.size(), (kAptRows - 1) * row));
+      fax_h = kAptRows;
+    }
+    // Without color APT has the picture twice, side by side.
+    const int w = fax_w > apt::kChannelWidth ? apt::kChannelWidth : fax_w;
     double sum = 0;
     for (size_t i = 0; i < fax_rx.size(); i++) {
       int want[3];
       for (int c = 0; c < 3; c++)
-        want[c] = PicturePixel(i / 3 % fax_w, i / 3 / fax_w, fax_w, fax_h, c);
+        want[c] = PicturePixel(i / 3 % fax_w % w, i / 3 / fax_w, w, fax_h, c);
       if (mono)
         want[i % 3] = 0.299 * want[0] + 0.587 * want[1] + 0.114 * want[2];
       sum += abs(want[i % 3] - fax_rx[i]);
@@ -265,13 +283,14 @@ int main(int argc, char **argv) {
     for (auto &m : Modes()) printf("%d %s\n", m.id, m.name);
     return 0;
   }
-  const bool automatic = argc > 1 && !strcmp(argv[1], "--auto");
+  const bool watch = argc > 1 && !strcmp(argv[1], "--watch");
+  const bool automatic = watch || (argc > 1 && !strcmp(argv[1], "--auto"));
   const bool rsid = automatic || (argc > 1 && !strcmp(argv[1], "--rsid"));
   if (rsid) {
     argc--;
     argv++;
-    Post([automatic] {
-      WatchPictures(automatic);
+    Post([automatic, watch] {
+      WatchPictures(automatic, !watch);
       progdefaults.TransmitRSid = progdefaults.rsid = true;
       if (const char *e = getenv("RSID_ERRORS"))
         progdefaults.RsID_label_type = atoi(e);
@@ -314,7 +333,8 @@ int main(int argc, char **argv) {
     ok = loop.columns > 100;
     detail = std::to_string(loop.columns) + " raster columns";
   } else if (IsPicture(m)) {
-    const double error = loop.PictureError(!strncmp(name, "B/W", 3));
+    const double error = loop.PictureError(!strncmp(name, "B/W", 3) ||
+                                           !strcmp(name, "NOAA APT"));
     ok = loop.fax_done && error < 12;
     detail = std::to_string(error) + " mean error";
   } else if (IsFax(m)) {
@@ -350,6 +370,8 @@ int main(int argc, char **argv) {
   if (automatic) {
     detail += " pictures " + std::to_string(loop.pictures);
     if (loop.pictures != (IsPicture(mode) ? 1 : 0)) ok = false;
+    if (IsPicture(mode) && loop.last_mode != (watch ? MODE_NULL : mode))
+      ok = false;
   }
   if (rsid)
     detail += " " + loop.status + ", mode " + std::to_string(loop.last_mode);

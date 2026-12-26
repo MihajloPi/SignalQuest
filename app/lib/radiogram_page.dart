@@ -140,8 +140,7 @@ class _RadiogramPageState extends State<RadiogramPage> {
       return;
     }
     // The shape that the editor has shown.
-    final size =
-        c.engine.pictureSize(c.status.mode) ?? (width: 320, height: 240);
+    final size = c.pictureSize ?? (width: 320, height: 240);
     final image = await composer.renderImage(
       size.width * 2,
       size.height * 2,

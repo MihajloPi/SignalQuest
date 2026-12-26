@@ -19,6 +19,7 @@
 // Referenced by the table of modes.
 modem* sstv_modem = nullptr;
 modem* kgstv_modem = nullptr;
+modem* apt_modem = nullptr;
 
 namespace headless {
 namespace {
@@ -35,10 +36,16 @@ constexpr int kMaxIdleSamples = 15 * kgstv::kSampleRate;
 // after 16 rows.
 constexpr int kConvincingRows = 24;
 
+constexpr int kMinAptRows = 24;
+
 int sstv_format = 0;
 bool kgstv_four_level = false;
 bool kgstv_fec = false;
 int kgstv_scale = 10;
+bool apt_color = false;
+bool apt_ssb = false;
+sstv::Detector detector = sstv::Detector::kHilbert;
+bool differentiator = false;
 
 // KG-STV text is Shift JIS. Converts what fits into one byte.
 std::string ShiftJisToUtf8(const std::string& text) {
@@ -79,7 +86,16 @@ void PictureModem::init() {
   rx_init();
 }
 
-void PictureModem::set_freq(double) { modem::set_freq(center_); }
+void PictureModem::Adopt() {
+  modem::init();
+  set_bandwidth(bandwidth);
+}
+
+void PictureModem::set_freq(double) {
+  // The one of fldigi moves signals that are too wide for an SSB radio.
+  frequency = tx_frequency = center_;
+  put_freq(center_);
+}
 
 int PictureModem::rx_process(const double* samples, int count) {
   display_metric(100 * Receive(samples, count));
@@ -103,6 +119,19 @@ void SstvModem::SetTransmitFormat(int index) {
   sstv_format = sstv::FormatAt(index);
 }
 
+void SstvModem::SetDetector(int value) {
+  if (value >= 0 && value <= 2) detector = static_cast<sstv::Detector>(value);
+}
+
+void SstvModem::SetDifferentiator(bool on) { differentiator = on; }
+
+int SstvModem::received_mode() const {
+  if (!announced_) return -1;
+  int index = 0;
+  while (sstv::FormatAt(index) != format_) ++index;
+  return MODE_SSTV + index * kVariantStep;
+}
+
 void SstvModem::rx_init() { receiver_.Reset(); }
 
 void SstvModem::tx_init() {
@@ -111,6 +140,7 @@ void SstvModem::tx_init() {
 }
 
 double SstvModem::Receive(const double* samples, int count) {
+  receiver_.SetDetector(detector, differentiator);
   receiver_.Process(samples, count);
   return receiver_.quality();
 }
@@ -168,6 +198,7 @@ void KgstvModem::SetScale(int scale) {
 
 void KgstvModem::rx_init() {
   receiver_.Reset();
+  received_mode_ = -1;
   FinishPicture();
 }
 
@@ -206,6 +237,10 @@ double KgstvModem::Receive(const double* samples, int count) {
 void KgstvModem::OnFrame(const kgstv::Frame& frame) {
   idle_samples_ = 0;
   if (!frame.crc_ok) return;
+  // In the order of the list of modes.
+  received_mode_ =
+      MODE_KGSTV +
+      (2 * frame.header.four_level + frame.header.fec) * kVariantStep;
   switch (frame.header.command) {
     case kgstv::Command::kCallsign: {
       const std::string callsign = ShiftJisToUtf8(frame.Text());
@@ -272,40 +307,118 @@ void KgstvModem::FinishPicture() {
   }
 }
 
+AptModem::AptModem()
+    : PictureModem(MODE_APT, apt::kSampleRate, apt::kCarrierHz,
+                   apt::kWordsPerSecond),
+      receiver_(this) {}
+
+void AptModem::SetTransmitFormat(bool color) { apt_color = color; }
+
+void AptModem::SetSsb(bool on) { apt_ssb = on; }
+
+void AptModem::set_freq(double) {
+  frequency = tx_frequency = apt_ssb ? apt::kSsbCarrierHz : apt::kCarrierHz;
+  put_freq(frequency);
+}
+
+void AptModem::rx_init() {
+  receiver_.Reset();
+  received_mode_ = -1;
+}
+
+void AptModem::tx_init() {
+  receiver_.Reset();
+  transmitter_.Start(std::move(picture_), apt_color, apt_ssb);
+  picture_.clear();
+}
+
+double AptModem::Receive(const double* samples, int count) {
+  receiver_.Process(samples, count);
+  return receiver_.quality();
+}
+
+int AptModem::Generate(double* samples, int count) {
+  return transmitter_.Read(samples, count);
+}
+
+void AptModem::PictureBegin(int width) {
+  const bool color = width == apt::kChannelWidth;
+  received_mode_ = MODE_APT + color * kVariantStep;
+  ImageBegin(width, 1);
+  put_status(color ? "Receiving APT colour" : "Receiving APT");
+}
+
+void AptModem::PictureRow(int row, const std::vector<uint8_t>& rgb) {
+  if (row > 0) ImageResize(row + 1);
+  ImageBlock(row * rgb.size(), rgb.data(), rgb.size());
+}
+
+void AptModem::PictureEnd(int rows) {
+  put_status("End of picture");
+  // Shorter ones are not worth keeping.
+  if (rows < kMinAptRows) return;
+  ImageResize(rows);
+  ImageDone(ImageSource::kApt);
+}
+
 PictureWatch::PictureWatch() {
   int error;
-  sstv_.resampler = src_new(SRC_SINC_FASTEST, 1, &error);
-  kgstv_.resampler = src_new(SRC_SINC_FASTEST, 1, &error);
+  for (Branch& branch : branches_) {
+    // The other one weakens what is above 3.2 kHz.
+    branch.resampler =
+        src_new(branch.mode == MODE_APT ? SRC_SINC_MEDIUM_QUALITY
+                                        : SRC_SINC_FASTEST,
+                1, &error);
+  }
 }
 
 PictureWatch::~PictureWatch() {
-  src_delete(sstv_.resampler);
-  src_delete(kgstv_.resampler);
+  for (Branch& branch : branches_) src_delete(branch.resampler);
 }
 
-void PictureWatch::Reset() { sstv_.active = kgstv_.active = false; }
+void PictureWatch::Reset() {
+  for (Branch& branch : branches_) branch.active = false;
+}
 
-void PictureWatch::Listen(const float* samples, int count, int rate, bool sstv,
-                          bool kgstv) {
-  // Only made here, because modems need the configuration.
-  if (!sstv_.modem) {
-    sstv_.modem.reset(new SstvModem);
-    kgstv_.modem.reset(new KgstvModem);
+void PictureWatch::Listen(const float* samples, int count, int rate,
+                          trx_mode chosen) {
+  rate_ = rate;
+  const Branch* receiving = nullptr;
+  for (const Branch& branch : branches_) {
+    if (branch.active && branch.modem->receiving()) receiving = &branch;
   }
-  // A picture of the chosen mode must not be replaced by a false alarm.
-  if (ImagePending()) sstv = kgstv = false;
-  if (sstv_.modem->receiving()) kgstv = false;
-  if (kgstv_.modem->receiving()) sstv = false;
-  if (sstv) {
-    Feed(&sstv_, samples, count, rate);
-  } else {
-    sstv_.active = false;
+  for (Branch& branch : branches_) {
+    // A picture of the chosen mode must not be replaced by a false alarm.
+    if (branch.mode == chosen || ImagePending() ||
+        (receiving != nullptr && receiving != &branch)) {
+      branch.active = false;
+      continue;
+    }
+    // Only made here, because modems need the configuration. An SSTV receiver
+    // must not be made while the engine uses another one.
+    if (!branch.modem) {
+      if (branch.mode == MODE_SSTV) {
+        branch.modem.reset(new SstvModem);
+      } else if (branch.mode == MODE_KGSTV) {
+        branch.modem.reset(new KgstvModem);
+      } else {
+        branch.modem.reset(new AptModem);
+      }
+    }
+    Feed(&branch, samples, count, rate);
   }
-  if (kgstv) {
-    Feed(&kgstv_, samples, count, rate);
-  } else {
-    kgstv_.active = false;
+}
+
+std::unique_ptr<PictureModem> PictureWatch::Take(int* mode) {
+  for (Branch& branch : branches_) {
+    if (!branch.active || branch.modem->received_mode() < 0) continue;
+    *mode = branch.modem->received_mode();
+    // The resampler still holds the last samples.
+    Feed(&branch, nullptr, 0, rate_);
+    branch.active = false;
+    return std::move(branch.modem);
   }
+  return nullptr;
 }
 
 void PictureWatch::Feed(Branch* branch, const float* samples, int count,
@@ -319,8 +432,10 @@ void PictureWatch::Feed(Branch* branch, const float* samples, int count,
   float output[kMaxOutput];
   double block[kMaxOutput];
   SRC_DATA data = SRC_DATA();
+  const float none = 0;
+  data.end_of_input = samples == nullptr;
   data.src_ratio = branch->modem->get_samplerate() / static_cast<double>(rate);
-  data.data_in = samples;
+  data.data_in = samples ? samples : &none;
   data.input_frames = count;
   data.data_out = output;
   data.output_frames = kMaxOutput;

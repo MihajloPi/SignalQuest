@@ -43,7 +43,11 @@ static void RgbToYc(int &y, int &ry, int &by, const unsigned char *p) {
 
 // ---------------------------------------------------------------- receiver
 
-Receiver::Receiver(Sink *sink) : sink_(sink) { Reset(); }
+Receiver::Receiver(Sink *sink)
+    : sink_(sink),
+      fsk_id_([this](const std::string &c) { ReportCallsign(c); }) {
+  Reset();
+}
 Receiver::~Receiver() {}
 
 void Receiver::Reset() {
@@ -51,6 +55,9 @@ void Receiver::Reset() {
   SSTVSET.InitIntervalPara();
   dem_.reset(new CSSTVDEM);
   dem_->m_fskdecode = 1;
+  dem_->m_Type = static_cast<int>(detector_);
+  fsk_id_.Reset();
+  callsign_.clear();
   data_.clear();
   sync_.clear();
   lines_ = 0;
@@ -59,9 +66,20 @@ void Receiver::Reset() {
   strength_ = 0;
 }
 
+void Receiver::SetDetector(Detector detector, bool differentiator) {
+  detector_ = detector;
+  differentiator_ = differentiator;
+}
+
 double Receiver::quality() const { return begun_ ? strength_ : 0; }
 
 void Receiver::Process(const double *buf, int n) {
+  callsign_age_ += n;
+  fsk_id_.Process(buf, n);
+  if (!dem_->m_Sync) {
+    dem_->m_Type = static_cast<int>(detector_);
+    sharpen_ = differentiator_;
+  }
   for (int i = 0; i < n; i++) {
     // The demodulator has its own gain control. The extra gain only moves
     // its lower limit, for quiet microphones.
@@ -69,10 +87,18 @@ void Receiver::Process(const double *buf, int n) {
     dem_->m_lvl.Fix();
     if (dem_->m_fskrec) {
       dem_->m_fskrec = 0;
-      sink_->Callsign(dem_->m_fskcall);
+      ReportCallsign(dem_->m_fskcall);
     }
     if (dem_->m_Sync && dem_->m_wPage != dem_->m_rPage) DrawPages();
   }
+}
+
+// Two decoders listen, so the same callsign usually comes twice.
+void Receiver::ReportCallsign(const std::string &callsign) {
+  if (callsign == callsign_ && callsign_age_ < 5 * kSampleRate) return;
+  callsign_ = callsign;
+  callsign_age_ = 0;
+  sink_->Callsign(callsign);
 }
 
 void Receiver::DrawPages() {
@@ -141,6 +167,7 @@ void Receiver::DrawPages() {
 
 void Receiver::Finish() {
   const int rows = ay_;
+  if (rows > SSTVSET.m_L) fsk_id_.Expect();
   dem_->Stop();
   CorrectSlant();
   Redraw();
@@ -180,6 +207,17 @@ static int picture_level(const short *ip) {
   return Pixel(*ip < ip[SSTVSET.m_KSB] ? ip + SSTVSET.m_KSB : ip);
 }
 
+// MMSSTV's differentiator: adds the difference between a pixel and its
+// neighbours. The result belongs to the pixel before this one.
+int Receiver::Sharpen(int level) {
+  double edge = last_level_ - 0.5 * (level + before_last_level_);
+  if (edge < 0) edge /= 3;
+  const int result = last_level_ + edge;
+  before_last_level_ = last_level_;
+  last_level_ = level;
+  return result;
+}
+
 void Receiver::Put(int x, int y, int r, int g, int b) {
   if (y < 0 || y >= bmp_h_) return;
   unsigned char *p = &rgb_[(y * w_ + x) * 3];
@@ -199,6 +237,10 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
                      (mode >= smMN73 && mode <= smMN140) ||
                      (mode >= smR24 && mode <= smRM12);
   const bool martin = mode == smMRT1 || mode == smMRT2;
+  const bool mono = mode == smRM8 || mode == smRM12;
+  const bool half = mode == smR24 || mode == smR36 || mode == smR72 ||
+                    (mode >= smMR73 && mode <= smMR175) ||
+                    (mode >= smML180 && mode <= smML320);
   int n = dem_->m_rBase;
   int row = -1;  // of the line being received, -1 if outside
   int ay = -5;
@@ -227,9 +269,6 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
     // Which of the up to four parts of the line, and the column in it
     int part;
     double width = SSTVSET.m_KSS;
-    const bool half = mode == smR24 || mode == smR36 || mode == smR72 ||
-                      (mode >= smMR73 && mode <= smMR175) ||
-                      (mode >= smML180 && mode <= smML320);
     if (ps < SSTVSET.m_KS)
       part = 0;
     else if (ps < SSTVSET.m_CG) {
@@ -268,21 +307,29 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
       }
     }
     if (ps < 0) continue;
-    const int x = ps * w_ / width;
-    if (x == ax_ || x < 0 || x >= w_) continue;
+    // Colour differences have too little detail to be sharpened.
+    const bool sharpen = sharpen_ && mode != smSCTDX &&
+                         (!(half || pairs) || part == 0 || part == 3);
+    int x = ps * w_ / width;
+    if (x == ax_ || x < 0 || x >= w_ + sharpen) continue;
     ax_ = x;
+    int level = mode == smSCTDX ? Pixel(ip) : picture_level(ip);
+    if (sharpen) {
+      level = Sharpen(level);
+      x = std::max(0, x - 1);
+    }
 
     int r, g, b;
-    if (mode == smRM8 || mode == smRM12) {
+    if (mono) {
       if (part) continue;
-      const int d = Limit(picture_level(ip) * (256.0 / (256.0 - 32.0)) + 128);
+      const int d = Limit(level * (256.0 / (256.0 - 32.0)) + 128);
       if (row >= 0) {
         Put(x, row, d, d, d);
         Put(x, row + 1, d, d, d);
       }
     } else if (pairs && mode != smR24) {
       if (part == 0)
-        y36_[x] = Limit(picture_level(ip) + 128);
+        y36_[x] = Limit(level + 128);
       else if (part == 1)
         d36_[1][x] = Pixel(ip);
       else if (part == 2)
@@ -290,12 +337,12 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
       else if (row >= 0) {
         YcToRgb(r, g, b, y36_[x], d36_[1][x], d36_[0][x]);
         Put(x, row, r, g, b);
-        YcToRgb(r, g, b, picture_level(ip) + 128, d36_[1][x], d36_[0][x]);
+        YcToRgb(r, g, b, level + 128, d36_[1][x], d36_[0][x]);
         Put(x, row + 1, r, g, b);
       }
     } else if (mode == smR36) {
       if (part == 0)
-        y36_[x] = Limit(picture_level(ip) + 128);
+        y36_[x] = Limit(level + 128);
       else {
         d36_[dsel_][x] = Pixel(ip);
         YcToRgb(r, g, b, y36_[x], d36_[0][x], d36_[1][x]);
@@ -303,7 +350,7 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
       }
     } else if (half) {
       if (part == 0)
-        y36_[x] = Limit(picture_level(ip) + 128);
+        y36_[x] = Limit(level + 128);
       else if (part == 1)
         d36_[1][x] = Pixel(ip);
       else if (row >= 0) {
@@ -312,8 +359,7 @@ bool Receiver::Draw(const short *ip, const short *sp, bool live) {
         if (mode == smR24) Put(x, row + 1, r, g, b);
       }
     } else {
-      const int d =
-          Limit((mode == smSCTDX ? Pixel(ip) : picture_level(ip)) + 128);
+      const int d = Limit(level + 128);
       if (scottie) {  // red comes first, after the sync pulse in mid-line
         if (part == 0) {
           if (row >= 0) Put(x, row, d, d36_[0][x], d36_[1][x]);

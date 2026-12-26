@@ -19,7 +19,9 @@ import 'picture_gallery.dart';
 import 'picture_view.dart';
 import 'radiogram_page.dart';
 import 'rig_view.dart';
+import 'sending_view.dart';
 import 'settings.dart';
+import 'texts_page.dart';
 import 'updates.dart';
 import 'waterfall.dart';
 import 'weather_sheet.dart';
@@ -79,7 +81,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final text = _tx.text;
     if (text.isEmpty) return;
     _tx.clear();
-    c.composing = false;
     final sent = await c.transmit('$text\n');
     // Not lost if the radio did not transmit.
     if (!sent && mounted && _tx.text.isEmpty) _tx.text = text;
@@ -142,6 +143,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _saveText() async {
+    await c.saveLog();
+    if (mounted) {
+      _show(
+        'Text saved',
+        SnackBarAction(label: 'Show', onPressed: () => _showTab(2)),
+      );
+    }
+  }
+
+  Widget _logButton(
+    String key,
+    String label,
+    IconData icon,
+    VoidCallback onPressed,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton.tonalIcon(
+      key: Key(key),
+      style: FilledButton.styleFrom(
+        // Unlike Send, which the looks color differently
+        backgroundColor: scheme.secondaryContainer,
+        foregroundColor: scheme.onSecondaryContainer,
+        side: BorderSide.none,
+        visualDensity: VisualDensity.compact,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    );
+  }
+
   void _clear() {
     final old = c.clearLog();
     if (old.isEmpty) return;
@@ -196,7 +229,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Widget _tabs(int tab) => PopScope(
-    // Back leads from the pictures to the radio first.
+    // Back leads from the other tabs to the radio first.
     canPop: tab == 0,
     onPopInvokedWithResult: (popped, _) {
       if (!popped) _showTab(0);
@@ -208,23 +241,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           _radio(),
           PicturesPage(controller: c),
+          TextsPage(controller: c),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        height: 56,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: tab,
-        onDestinationSelected: _showTab,
-        destinations: const [
-          NavigationDestination(
-            key: Key('radio_tab'),
-            icon: Icon(Icons.cell_tower),
-            label: 'Radio',
-          ),
-          NavigationDestination(
-            key: Key('pictures_tab'),
-            icon: Icon(Icons.photo_library_outlined),
-            label: 'Pictures',
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tab != 0 || !_isWide) SendingBar(controller: c),
+          NavigationBar(
+            height: 56,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            selectedIndex: tab,
+            onDestinationSelected: _showTab,
+            destinations: const [
+              NavigationDestination(
+                key: Key('radio_tab'),
+                icon: Icon(Icons.cell_tower),
+                label: 'Radio',
+              ),
+              NavigationDestination(
+                key: Key('pictures_tab'),
+                icon: Icon(Icons.photo_library_outlined),
+                label: 'Pictures',
+              ),
+              NavigationDestination(
+                key: Key('text_tab'),
+                icon: Icon(Icons.notes_outlined),
+                label: 'Text',
+              ),
+            ],
           ),
         ],
       ),
@@ -241,9 +286,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           backgroundColor: LookStyle.of(context) == AppLook.standard
               ? null
               : Colors.transparent,
-          titleSpacing: 12,
+          titleSpacing: 4,
           title: TextButton.icon(
             key: const Key('mode'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
             onPressed: _pickMode,
             icon: const Icon(Icons.arrow_drop_down),
             iconAlignment: IconAlignment.end,
@@ -256,56 +304,154 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             RepaintBoundary(
               child: ListenableBuilder(
                 listenable: c.live,
-                builder: (_, _) =>
-                    LookReadout('${c.status.frequency.round()} Hz'),
+                builder: (_, _) => LookReadout(
+                  // Leaves room for the name of the mode.
+                  '${c.status.frequency.round()}${_isNarrow ? '' : ' Hz'}',
+                ),
               ),
             ),
             IconButton(
               tooltip: 'Files',
+              visualDensity: VisualDensity.compact,
               onPressed: () => _open(FilesPage(controller: c)),
               icon: const Icon(Icons.attach_file),
             ),
             IconButton(
               tooltip: 'Logbook',
+              visualDensity: VisualDensity.compact,
               onPressed: () => _open(LogbookPage(controller: c)),
               icon: const Icon(Icons.menu_book_outlined),
             ),
             IconButton(
               tooltip: 'Settings',
+              visualDensity: VisualDensity.compact,
               onPressed: () => _open(SettingsPage(controller: c)),
               icon: const Icon(Icons.settings_outlined),
             ),
           ],
         ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              SizedBox(
-                height: MediaQuery.viewInsetsOf(context).bottom > 0 ? 70 : 150,
-                child: LookPanel(
-                  screen: true,
-                  child: WaterfallView(controller: c),
-                ),
-              ),
-              _Meters(controller: c),
-              if (_warning case final w?) _warningBar(w),
-              if (c.update case final v?) _updateBar(v),
-              RigBar(rig: c.rig),
-              StormBar(controller: c),
-              if (_fileStatus case (final text, final progress)?)
-                _fileBar(text, progress),
-              Expanded(child: LookPanel(screen: true, child: _content())),
-              if (c.mode?.group == 'CW') _cwBar(),
-              if ((c.mode?.canTransmit ?? true) && c.mode?.group != 'SSTV') ...[
-                _macroBar(),
-                _txBar(),
-              ],
-            ],
-          ),
-        ),
+        body: SafeArea(child: _isWide ? _wideBody() : _narrowBody()),
       ),
     ),
   );
+
+  bool get _isNarrow =>
+      MediaQuery.sizeOf(context).width <
+      MediaQuery.textScalerOf(context).scale(340);
+
+  /// A tablet in landscape showing pictures: they get the whole height, beside
+  /// the waterfall.
+  bool get _isWide {
+    final size = MediaQuery.sizeOf(context);
+    return size.width >= 840 && size.width > size.height;
+  }
+
+  bool get _isTyping => MediaQuery.viewInsetsOf(context).bottom > 0;
+
+  bool get _sendsText => (c.mode?.canTransmit ?? true) && !_isAnalog;
+
+  Widget _waterfall() => LookPanel(
+    screen: true,
+    child: WaterfallView(
+      controller: c,
+      // On tablets, unless the keyboard leaves no room.
+      spectrum: MediaQuery.sizeOf(context).shortestSide >= 600 && !_isTyping,
+    ),
+  );
+
+  List<Widget> _statusBars() => [
+    _Meters(controller: c),
+    if (_warning case final w?) _warningBar(w),
+    if (c.update case final v?) _updateBar(v),
+    RigBar(rig: c.rig),
+    StormBar(controller: c),
+    if (_fileStatus case (final text, final progress)?)
+      _fileBar(text, progress),
+  ];
+
+  Widget _narrowBody() => Column(
+    children: [
+      SizedBox(
+        height: _isTyping
+            ? 70
+            : MediaQuery.sizeOf(context).shortestSide >= 600
+            ? 270
+            : 150,
+        child: _waterfall(),
+      ),
+      ..._statusBars(),
+      Expanded(child: LookPanel(screen: true, child: _content())),
+      if (c.mode?.group == 'CW') _cwBar(),
+      if (_sendsText) ...[_macroBar(), _txBar()],
+    ],
+  );
+
+  Widget _wideBody() => !_isPicture
+      ? _columns(_content(), const [])
+      : PictureModeView(
+          controller: c,
+          arrange: (picture, controls) => _columns(
+            c.mode?.group == 'KG-STV'
+                ? Column(
+                    children: [
+                      Expanded(flex: 3, child: picture),
+                      Expanded(child: _LogView(controller: c)),
+                    ],
+                  )
+                : picture,
+            controls,
+          ),
+        );
+
+  /// The waterfall and commands on the left, what is received and the text to
+  /// send on the right.
+  Widget _columns(Widget content, List<Widget> controls) => LayoutBuilder(
+    builder: (context, box) => Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Column(
+            children: [
+              Expanded(child: _waterfall()),
+              // Scrolls if the keyboard leaves too little room.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.max(
+                    0,
+                    box.maxHeight - (_isTyping ? 50 : 120),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      ..._statusBars(),
+                      ...controls,
+                      if (c.mode?.group == 'CW') _cwBar(),
+                      if (_sendsText) _macroPanel(),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Column(
+            children: [
+              Expanded(child: LookPanel(screen: true, child: content)),
+              if (_sendsText) _txBar(),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Only sends pictures.
+  bool get _isAnalog => const {'SSTV', 'APT'}.contains(c.mode?.group);
+
+  bool get _isPicture => _isAnalog || c.mode?.group == 'KG-STV';
 
   bool get _isFax => c.mode?.group == 'WEFAX';
 
@@ -339,7 +485,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _content() {
     final mode = c.mode;
-    if (mode?.group == 'SSTV') return PictureModeView(controller: c);
+    if (_isAnalog) return PictureModeView(controller: c);
     if (mode?.group == 'KG-STV') {
       // The keyboard leaves no room for the picture.
       if (MediaQuery.viewInsetsOf(context).bottom > 0) {
@@ -371,7 +517,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           padding: EdgeInsets.all(24),
           child: Text(
             'Waiting for a signal. Text modes are recognized by their RSID, '
-            'SSTV and KG-STV by themselves.',
+            'pictures in SSTV, KG-STV and APT by themselves.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -398,22 +544,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Positioned(
             top: 4,
             right: 8,
-            child: FilledButton.tonalIcon(
-              key: const Key('clear'),
-              style: FilledButton.styleFrom(
-                // Unlike Send, which the looks color differently
-                backgroundColor: Theme.of(context)
-                    .colorScheme
-                    .secondaryContainer,
-                foregroundColor: Theme.of(context)
-                    .colorScheme
-                    .onSecondaryContainer,
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: _clear,
-              icon: const Icon(Icons.clear_all),
-              label: const Text('Clear'),
+            child: Row(
+              spacing: 6,
+              children: [
+                if (c.log.isNotEmpty)
+                  _logButton('save', 'Save', Icons.save_alt, _saveText),
+                _logButton('clear', 'Clear', Icons.clear_all, _clear),
+              ],
             ),
           ),
       ],
@@ -498,68 +635,81 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         SizedBox(
           // The hint is wider in fixed-width letters.
           width: LookStyle.of(context) == AppLook.terminal ? 144 : 104,
-          child: TextField(
-            controller: _call,
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: const [CallsignFormatter()],
-            onChanged: (v) => c.setQso('CALL', v),
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            autocorrect: false,
-            decoration: const InputDecoration(
-              hintText: 'Their call',
-              isDense: true,
-            ),
-          ),
+          child: _callField(),
         ),
-        IconButton(
-          tooltip: 'Log this contact',
-          onPressed: () => _open(ContactPage(controller: c)),
-          icon: const Icon(Icons.post_add),
-        ),
-        IconButton(
-          tooltip: 'Map',
-          onPressed: () => _open(MapPage(controller: c, contact: c.qso)),
-          icon: const Icon(Icons.public),
-        ),
+        ..._contactButtons(),
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                if (radiogramModes.contains(c.mode?.name))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ActionChip(
-                      key: const Key('radiogram'),
-                      avatar: const Icon(Icons.art_track),
-                      label: const Text('Radiogram'),
-                      onPressed: c.transmitting
-                          ? null
-                          : () => _open(RadiogramPage(controller: c)),
-                    ),
-                  ),
-                for (final (i, m) in c.macros.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: GestureDetector(
-                      onLongPress: () => MacrosPage.edit(context, c, i),
-                      child: ActionChip(
-                        label: Text(m.name),
-                        onPressed: c.transmitting ? null : () => _macro(m),
-                      ),
-                    ),
-                  ),
-                ActionChip(
-                  label: const Text('Tune'),
-                  onPressed: c.transmitting ? null : c.sendTone,
-                ),
-              ],
-            ),
+            child: Row(spacing: 6, children: _macroChips()),
           ),
         ),
       ],
     ),
   );
+
+  Widget _macroPanel() => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _callField()),
+            ..._contactButtons(),
+          ],
+        ),
+        Wrap(spacing: 6, children: _macroChips()),
+      ],
+    ),
+  );
+
+  Widget _callField() => TextField(
+    controller: _call,
+    textCapitalization: TextCapitalization.characters,
+    inputFormatters: const [CallsignFormatter()],
+    onChanged: (v) => c.setQso('CALL', v),
+    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+    autocorrect: false,
+    decoration: const InputDecoration(hintText: 'Their call', isDense: true),
+  );
+
+  List<Widget> _contactButtons() => [
+    IconButton(
+      tooltip: 'Log this contact',
+      onPressed: () => _open(ContactPage(controller: c)),
+      icon: const Icon(Icons.post_add),
+    ),
+    IconButton(
+      tooltip: 'Map',
+      onPressed: () => _open(MapPage(controller: c, contact: c.qso)),
+      icon: const Icon(Icons.public),
+    ),
+  ];
+
+  List<Widget> _macroChips() => [
+    if (radiogramModes.contains(c.mode?.name))
+      ActionChip(
+        key: const Key('radiogram'),
+        avatar: const Icon(Icons.art_track),
+        label: const Text('Radiogram'),
+        onPressed: c.transmitting
+            ? null
+            : () => _open(RadiogramPage(controller: c)),
+      ),
+    for (final (i, m) in c.macros.indexed)
+      GestureDetector(
+        onLongPress: () => MacrosPage.edit(context, c, i),
+        child: ActionChip(
+          label: Text(m.name),
+          onPressed: c.transmitting ? null : () => _macro(m),
+        ),
+      ),
+    ActionChip(
+      label: const Text('Tune'),
+      onPressed: c.transmitting ? null : c.sendTone,
+    ),
+  ];
 
   Widget _cwBar() {
     final wpm = c.options['cw_wpm']!, heard = c.status.cwRxWpm;
@@ -607,7 +757,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           child: TextField(
             key: const Key('tx'),
             controller: _tx,
-            onChanged: (v) => c.composing = v.isNotEmpty,
             inputFormatters: const [AsciiFormatter()],
             minLines: 1,
             maxLines: 3,
@@ -693,7 +842,7 @@ class _Meters extends StatelessWidget {
               FilterChip(
                 key: const Key('auto'),
                 label: const Text('Auto'),
-                tooltip: 'Recognize the mode, decode, and wait again',
+                tooltip: 'Wait for a signal and change to its mode',
                 visualDensity: VisualDensity.compact,
                 showCheckmark: false,
                 selected: controller.autoMode,
@@ -995,6 +1144,10 @@ class _FaxView extends StatelessWidget {
                 if (p != null) controller.savePicture(p);
               },
               child: const Text('Save picture'),
+            ),
+            OutlinedButton(
+              onPressed: controller.clearPicture,
+              child: const Text('Clear'),
             ),
           ],
         ),

@@ -5,6 +5,9 @@
 #ifndef SIGNALQUEST_DSP_KERNELS_H_
 #define SIGNALQUEST_DSP_KERNELS_H_
 
+#include <algorithm>
+#include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdlib>
 #include <new>
@@ -51,6 +54,9 @@ struct Allocator {
 };
 
 typedef std::vector<double, Allocator<double>> Buffer;
+typedef std::vector<float, Allocator<float>> FloatBuffer;
+typedef std::vector<std::complex<float>, Allocator<std::complex<float>>>
+    ComplexBuffer;
 
 /// The plain version, which the tests compare with.
 inline double DotProductScalar(const double *a, const double *b,
@@ -77,6 +83,84 @@ inline double DotProduct(const double *a, const double *b, unsigned int size) {
 #endif
 }
 
+/// The plain version, which the tests compare with.
+inline std::complex<float> DotProductScalar(const std::complex<float> *a,
+                                            const float *b, unsigned int size) {
+  std::complex<float> sum = 0;
+  for (unsigned int i = 0; i < size; i++) sum += a[i] * b[i];
+  return sum;
+}
+
+inline std::complex<float> DotProduct(const std::complex<float> *a,
+                                      const float *b, unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  std::complex<float> sum = 0;
+  volk_32fc_32f_dot_prod_32fc(&sum, a, b, size);
+  return sum;
+#else
+  return DotProductScalar(a, b, size);
+#endif
+}
+
+/// The plain version, which the tests compare with.
+inline std::complex<float> DotProductScalar(const std::complex<float> *a,
+                                            const std::complex<float> *b,
+                                            unsigned int size) {
+  std::complex<float> sum = 0;
+  for (unsigned int i = 0; i < size; i++) sum += a[i] * b[i];
+  return sum;
+}
+
+inline std::complex<float> DotProduct(const std::complex<float> *a,
+                                      const std::complex<float> *b,
+                                      unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  std::complex<float> sum = 0;
+  volk_32fc_x2_dot_prod_32fc(&sum, a, b, size);
+  return sum;
+#else
+  return DotProductScalar(a, b, size);
+#endif
+}
+
+inline float DotProductScalar(const float *a, const float *b,
+                              unsigned int size) {
+  float sum = 0;
+  for (unsigned int i = 0; i < size; i++) sum += a[i] * b[i];
+  return sum;
+}
+
+inline float DotProduct(const float *a, const float *b, unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  float sum = 0;
+  volk_32f_x2_dot_prod_32f(&sum, a, b, size);
+  return sum;
+#else
+  return DotProductScalar(a, b, size);
+#endif
+}
+
+/// The plain version, which the tests compare with.
+inline void ShiftScalar(std::complex<float> *out, const std::complex<float> *in,
+                        std::complex<float> step, std::complex<float> *phase,
+                        unsigned int size) {
+  for (unsigned int i = 0; i < size; i++) {
+    out[i] = in[i] * *phase;
+    *phase *= step;
+  }
+}
+
+/// Moves the frequency: multiplies by phase, which turns by step each time.
+inline void Shift(std::complex<float> *out, const std::complex<float> *in,
+                  std::complex<float> step, std::complex<float> *phase,
+                  unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  volk_32fc_s32fc_x2_rotator2_32fc(out, in, &step, phase, size);
+#else
+  ShiftScalar(out, in, step, phase, size);
+#endif
+}
+
 /// out[i] = a[i] * b[i]
 inline void Multiply(double *out, const double *a, const double *b,
                      unsigned int size) {
@@ -84,6 +168,45 @@ inline void Multiply(double *out, const double *a, const double *b,
   volk_64f_x2_multiply_64f(out, a, b, size);
 #else
   for (unsigned int i = 0; i < size; i++) out[i] = a[i] * b[i];
+#endif
+}
+
+inline void Multiply(std::complex<float> *out, const std::complex<float> *a,
+                     const float *b, unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  volk_32fc_32f_multiply_32fc(out, a, b, size);
+#else
+  for (unsigned int i = 0; i < size; i++) out[i] = a[i] * b[i];
+#endif
+}
+
+inline void Multiply(float *out, const float *a, const float *b,
+                     unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  volk_32f_x2_multiply_32f(out, a, b, size);
+#else
+  for (unsigned int i = 0; i < size; i++) out[i] = a[i] * b[i];
+#endif
+}
+
+/// The plain version, which the tests compare with.
+inline void PowerDbScalar(float *out, const std::complex<float> *in,
+                          unsigned int size) {
+  for (unsigned int i = 0; i < size; i++) {
+    out[i] = 10 * std::log10(std::max(1e-20f, std::norm(in[i])));
+  }
+}
+
+/// 10 * log10(|in[i]|^2), but at least -200.
+inline void PowerDb(float *out, const std::complex<float> *in,
+                    unsigned int size) {
+#ifdef SIGNALQUEST_VOLK
+  volk_32fc_magnitude_squared_32f(out, in, size);
+  volk_32f_log2_32f(out, out, size);
+  volk_32f_s32f_multiply_32f(out, out, 3.0102999566f, size);
+  for (unsigned int i = 0; i < size; i++) out[i] = std::max(-200.0f, out[i]);
+#else
+  PowerDbScalar(out, in, size);
 #endif
 }
 

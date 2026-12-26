@@ -51,7 +51,10 @@ Programs for experiments, in `build/engine`:
     loopback 1 0.5                  mode 1 with much noise
     loopback --rsid 99              recognition by RSID
     loopback --auto 99              recognition in the automatic mode
+    loopback --watch 168            a picture received beside another mode
     sstv_test --file in.f32 out.ppm decode 11025 Hz float samples
+    apt_test                        APT with noise, another clock and SSB radios
+    apt_test --file in.f32 out.ppm  decode 11025 Hz float samples
     radiogram_test --receive MODE in.f32 8000 prefix
     rx_bench 62 in.f32 20           processor time and memory of receiving
     dsp_test x                      speed of VOLK

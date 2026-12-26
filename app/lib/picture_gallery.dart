@@ -292,8 +292,8 @@ class _ViewerState extends State<_Viewer> {
     final String hint;
     if (radiogramModes.contains(c.mode?.name)) {
       hint = 'Open Radiogram and tap Compose to send the picture';
-    } else if (c.engine.pictureSize(c.status.mode) == null) {
-      hint = 'Choose an SSTV or KG-STV mode to send the picture';
+    } else if (c.pictureSize == null) {
+      hint = 'Choose an SSTV, KG-STV or APT mode to send the picture';
     } else {
       return;
     }

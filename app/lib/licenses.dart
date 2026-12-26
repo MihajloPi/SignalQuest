@@ -17,6 +17,7 @@ const _licenses = {
   'scamp': ['SCAMP protocol'],
   'portaudio-ringbuffer': ['PortAudio ring buffer'],
   'libsamplerate': ['libsamplerate'],
+  'pffft': ['PFFFT'],
   'libjpeg-turbo': ['libjpeg-turbo'],
   'llvm-libcxx': ['LLVM libc++'],
   'data': ['GeoNames', 'Natural Earth', 'OpenWeatherMap', 'SDR++ color maps'],

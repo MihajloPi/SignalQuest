@@ -30,7 +30,7 @@ enum class Text {
 };
 // What received a picture: the chosen mode, or one of the receivers that
 // listen for pictures in every mode.
-enum class ImageSource { kMode = 0, kSstv = 1, kKgstv = 2 };
+enum class ImageSource { kMode = 0, kSstv = 1, kKgstv = 2, kApt = 3 };
 enum class State {
   kStopped = 0,
   kReceiving = 1,
@@ -108,7 +108,7 @@ void SetCwSearch(double hz);
 /// Queue text; transmission starts if necessary. With end = true the modem
 /// returns to receive when the queue is empty.
 void Transmit(const std::string &utf8, bool end);
-/// Sends RGB pixels in the size of PictureSize(). Only for SSTV and KG-STV.
+/// Sends RGB pixels in the size of PictureSize(). Only for SSTV, KG-STV and APT.
 void TransmitPicture(std::vector<unsigned char> rgb);
 /// A picture between the text of an MFSK transmission.
 struct RadiogramPicture {
@@ -124,7 +124,8 @@ const char kPictureMark = 0x05;
 /// support pictures: 16, 32, 64 and 128.
 void TransmitRadiogram(const std::string &utf8,
                        std::vector<RadiogramPicture> pictures);
-/// The size of the pictures that a mode sends; false if it does not send any.
+/// The size of the pictures that a mode sends; false if it does not send any. A
+/// height of 0 stands for any height.
 bool PictureSize(int mode, int *width, int *height);
 void Tune();
 /// Finish sending. Immediate drops unsent text.
@@ -138,9 +139,9 @@ void ImageBegin(int w, int h, bool counted = false);
 void ImageByte(int pos, unsigned char data);
 void ImageBlock(int pos, const unsigned char *data, int size);
 void ImageDone(ImageSource source = ImageSource::kMode);
-// Receive SSTV and KG-STV pictures also while another mode is chosen; engine
-// thread only.
-void WatchPictures(bool on);
+// Receive SSTV and KG-STV pictures also while another mode is chosen, and with
+// follow change to the mode of a recognized one; engine thread only.
+void WatchPictures(bool on, bool follow = false);
 // True while a counted picture is incomplete.
 bool ImagePending();
 // Prepares the picture that the modem sends after kPictureMark.

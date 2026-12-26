@@ -18,6 +18,7 @@
 | SCAMP | yes | yes | | Simple weak-signal text |
 | SSTV | yes | yes | yes | Analog colour pictures |
 | KG-STV | yes | yes | yes | Digital pictures and text |
+| NOAA APT, APT colour | yes | yes | yes | Pictures of any height, over FM or SSB |
 | WEFAX | yes | no | receive | Weather charts |
 | NAVTEX, SITOR-B | yes | no | | Maritime messages |
 | WWV, Freq Analysis, Frequency Measurement Test, SSB, NULL | yes | no | | Measuring and watching |
@@ -37,6 +38,33 @@ The receiver recognizes the format from the start signal, whichever is chosen.
 
 MSK and 4L-FSK, each with or without error correction (FEC). Requests to repeat
 missing blocks and Japanese text are not supported.
+
+## APT
+
+The signal of the NOAA satellites: a 2400 Hz tone whose strength is the brightness, 4160
+values in a second, two lines in a second. Each line has two channels of 909 pixels, with
+synchronization, space and calibration values around them.
+
+"APT colour" is an addition of SignalQuest. Channel A is the picture in black and white.
+Channel B holds the colour differences Cb (left half) and Cr (right half), and its space
+is grey, which marks the picture as colour. The colour of
+[apt-encoder](https://github.com/tom2238/apt-encoder), which gave the idea, is another one:
+there both channels together are a position in a table of colours, so noise changes a
+colour completely. SignalQuest does not decode it as colour.
+
+The two kinds of modulation:
+
+| | Standard (AM) | SSB (for HF) |
+| --- | --- | --- |
+| Carrier | 2400 Hz | 2300 Hz |
+| Sent | both sidebands, 320 to 4480 Hz | the lower sideband and the carrier, 220 to 2600 Hz |
+| For | FM, cable | SSB radios with a filter of 300 to 2700 Hz |
+
+Both sidebands have the same content, so the picture stays as wide and as sharp. The
+receiver follows the carrier, also when a radio is up to 100 Hz off, and uses the upper
+sideband if it is there. So it also receives a standard signal that went through an SSB
+radio. With one sideband noise is about 3 dB stronger. Programs that only measure the
+strength of the tone show the SSB kind less sharp.
 
 ## Recognition in Auto
 

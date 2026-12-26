@@ -13,6 +13,7 @@
 #include "cw_afc.h"
 #include "dsp/decimating_fir.h"
 #include "dsp/kernels.h"
+#include "dsp/sound_spectrum.h"
 
 typedef std::complex<float> Sample;
 
@@ -94,6 +95,42 @@ static void TestCwAfc() {
   }
 }
 
+/// Against the sum that defines a Fourier transform, and at another rate.
+static void TestSoundSpectrum() {
+  const int size = dsp::SoundSpectrum::kSize;
+  std::mt19937 gen(2);
+  std::normal_distribution<float> dist(0, 0.01);
+  std::vector<float> in(size);
+  for (int i = 0; i < size; i++)
+    in[i] = 0.3 * sin(2 * M_PI * 1000 * i / size) +
+            0.01 * sin(2 * M_PI * 19000.0 * i / size) + dist(gen);
+  std::vector<float> db;
+  dsp::SoundSpectrum spectrum(
+      [&](const float *power) { db.assign(power, power + size / 2); });
+  // Whole steps, so that the last spectrum has exactly these samples.
+  const int lead = dsp::SoundSpectrum::kStep - size % dsp::SoundSpectrum::kStep;
+  const std::vector<float> silence(lead);
+  spectrum.Process(silence.data(), lead, size);
+  for (int i = 0; i < size; i += 1000) spectrum.Process(&in[i], 1000, size);
+  for (int hz : {1, 500, 999, 1000, 1001, 7777, 19000, 19999}) {
+    std::complex<double> sum = 0;
+    for (int i = 0; i < size; i++) {
+      const double x = 2 * M_PI * i / (size - 1);
+      sum += in[i] * (0.42 - 0.5 * cos(x) + 0.08 * cos(2 * x)) * 2.0 /
+             (double)size * std::polar(1.0, -2 * M_PI * hz * (double)i / size);
+    }
+    const double want = 10 * log10(std::norm(sum));
+    Check(fabs(db[hz] - want) < 0.2, "sound spectrum", hz, db[hz] - want);
+  }
+  // A Bluetooth microphone can deliver 16 kHz.
+  std::vector<float> slow(32000);
+  for (size_t i = 0; i < slow.size(); i++)
+    slow[i] = 0.3 * sin(2 * M_PI * 3000 * i / 16000);
+  spectrum.Process(slow.data(), slow.size(), 16000);
+  const int peak = std::max_element(db.begin(), db.end()) - db.begin();
+  Check(peak == 3000, "sound spectrum at 16 kHz", 3000, peak);
+}
+
 template <class F>
 static double Nanoseconds(int times, F f) {
   const auto start = std::chrono::steady_clock::now();
@@ -106,6 +143,7 @@ static double Nanoseconds(int times, F f) {
 
 int main(int argc, char **) {
   TestCwAfc();
+  TestSoundSpectrum();
   std::mt19937 gen(1);
   std::normal_distribution<double> dist(0, 1);
   std::vector<double> a(5000), b(5000), c(5000);
@@ -124,6 +162,46 @@ int main(int argc, char **) {
       for (int i = 0; i < size; i++) same &= c[offset + i] == x[i] * y[i];
       Check(same, "multiply", size, offset);
     }
+
+  dsp::ComplexBuffer tone(64);
+  dsp::FloatBuffer sound(64);
+  for (auto &t : tone) t = std::complex<float>(dist(gen), dist(gen));
+  for (float &s : sound) s = dist(gen);
+  for (int size = 0; size <= 64; size++)
+    Check(
+        std::abs(dsp::DotProduct(tone.data(), sound.data(), size) -
+                 dsp::DotProductScalar(tone.data(), sound.data(), size)) < 1e-4,
+        "complex dot product", size, 0);
+
+  dsp::ComplexBuffer other(64);
+  for (auto &t : other) t = std::complex<float>(dist(gen), dist(gen));
+  const std::complex<float> step = std::polar(1.0f, 0.3f);
+  for (unsigned size = 0; size <= 64; size++) {
+    Check(
+        std::abs(dsp::DotProduct(tone.data(), other.data(), size) -
+                 dsp::DotProductScalar(tone.data(), other.data(), size)) < 1e-4,
+        "dot product of complex numbers", size, 0);
+    Check(fabs(dsp::DotProduct(sound.data(), sound.data(), size) -
+               dsp::DotProductScalar(sound.data(), sound.data(), size)) < 1e-4,
+          "float dot product", size, 0);
+    dsp::ComplexBuffer got(64), want(64);
+    std::complex<float> phase = 1, want_phase = 1;
+    dsp::Shift(got.data(), tone.data(), step, &phase, size);
+    dsp::ShiftScalar(want.data(), tone.data(), step, &want_phase, size);
+    float worst = std::abs(phase - want_phase);
+    for (unsigned i = 0; i < size; i++)
+      worst = std::max(worst, std::abs(got[i] - want[i]));
+    Check(worst < 1e-4, "frequency shift", size, worst);
+  }
+
+  dsp::FloatBuffer db(64), want(64);
+  for (int size = 0; size <= 64; size++) {
+    dsp::PowerDb(db.data(), tone.data(), size);
+    dsp::PowerDbScalar(want.data(), tone.data(), size);
+    bool same = true;
+    for (int i = 0; i < size; i++) same &= fabs(db[i] - want[i]) < 0.01;
+    Check(same, "power in dB", size, 0);
+  }
 
   std::vector<Sample> in(10007);
   for (Sample &s : in) s = Sample(dist(gen), dist(gen));
@@ -160,6 +238,14 @@ int main(int argc, char **) {
       printf("dot product %4d: plain %6.1f ns, VOLK %6.1f ns, %.2fx\n", size,
              plain, fast, plain / fast);
     }
+    dsp::SoundSpectrum spectrum([&](const float *db) { sink = db[1000]; });
+    const std::vector<float> step(dsp::SoundSpectrum::kStep, 0.1f);
+    const double time = Nanoseconds(300, [&] {
+      spectrum.Process(step.data(), step.size(),
+                       dsp::SoundSpectrum::kSampleRate);
+    });
+    printf("sound spectrum: %.2f ms, %.1f ms per second of sound\n", time / 1e6,
+           time / 1e6 * dsp::SoundSpectrum::kSampleRate / step.size());
     printf("%s\n", volk_get_machine());
   }
   printf(failures ? "%d failures\n" : "PASS dsp\n", failures);

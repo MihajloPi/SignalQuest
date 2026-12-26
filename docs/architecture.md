@@ -8,7 +8,7 @@
 
 ## From the microphone to the screen
 
-    AAudio  ->  engine thread  ->  modem (fldigi, MMSSTV or KG-STV)
+    AAudio  ->  engine thread  ->  modem (fldigi, SSTV, KG-STV or APT)
                       |                       |
                  waterfall, SNR          text, pictures
                       \______ mobile_api ______/
@@ -28,12 +28,14 @@ queues several times a second.
 | `engine.cpp` | Receive and transmit loop, choice of modem, Auto |
 | `mobile_api.h` | The C functions used by the app |
 | `android_audio.cpp` | Input and output with AAudio |
-| `picture_modems.cpp` | SSTV and KG-STV as fldigi modems |
+| `picture_modems.cpp` | SSTV, KG-STV and APT as fldigi modems |
 | `sstv/`, `third_party/mmsstv/` | SSTV, with MMSSTV's demodulator |
+| `apt/` | APT of the NOAA satellites, with colour and for SSB |
 | `kgstv/` | KG-STV, a C++ port of Open KG-STV |
 | `waterfall.cpp`, `snr_meter.h`, `cw_speed.h` | Measurements |
 | `cw_afc.h` | Width of the CW filter, and finding the CW signal |
 | `cw_memory.h` | Decoding the beginning of a CW station again |
+| `dsp/sound_spectrum.cpp` | The spectrum for the waterfall, from the 48 kHz of the sound card |
 | `dsp/` | Array math with VOLK, or plain C++ without it; see [Performance](performance.md) |
 | `zeroed_memory.cpp` | New objects start as zeros, because several modems read unset members |
 | `platform_stubs.cpp`, `include/` | Replace fldigi's windows |

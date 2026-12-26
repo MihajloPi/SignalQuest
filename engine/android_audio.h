@@ -10,6 +10,7 @@
 #include <samplerate.h>
 
 #include <atomic>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,9 @@ class AndroidAudio : public headless::AudioIO {
   /// True while the open stream is delivering samples.
   std::atomic<bool> input_ok, output_ok;
 
+  /// Gets everything heard and played, with the sample rate of the device.
+  std::function<void(const float *samples, int count, int rate)> on_sound;
+
   size_t Read(float *buf, size_t n, int samplerate);
   void Write(const float *buf, size_t n, int samplerate);
   void BeginRx();
@@ -35,6 +39,8 @@ class AndroidAudio : public headless::AudioIO {
   void Close();
 
  private:
+  // Waits until everything written has been heard.
+  void PlayToEnd();
   AAudioStream *Open(aaudio_direction_t dir);
   static void Close(AAudioStream *&s);
 
@@ -43,6 +49,7 @@ class AndroidAudio : public headless::AudioIO {
   SRC_STATE *in_src_, *out_src_;
   std::vector<float> in_raw_, pending_, out_buf_;
   size_t pending_pos_;
+  int pending_rate_ = 0;
 };
 
 #endif  // FLDIGI_HEADLESS_ANDROID_AUDIO_H_

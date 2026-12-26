@@ -52,7 +52,7 @@
 //  *** DO NOT PUT A '/' in the name std::string
 
 #ifdef FLDIGI_HEADLESS
-extern modem *sstv_modem, *kgstv_modem;
+extern modem *sstv_modem, *kgstv_modem, *apt_modem;
 #endif
 
 const struct mode_info_t mode_info[NUM_MODES] = {
@@ -461,6 +461,8 @@ const struct mode_info_t mode_info[NUM_MODES] = {
     {MODE_SSTV, &sstv_modem, "SSTV", "SSTV", "", "SSTV", "SSTV", "", "",
      DISABLED_IO},
     {MODE_KGSTV, &kgstv_modem, "KG-STV", "KG-STV", "", "SSTV", "SSTV", "", "",
+     DISABLED_IO},
+    {MODE_APT, &apt_modem, "APT", "APT", "", "FAX", "FAX", "", "",
      DISABLED_IO},
 #endif
 

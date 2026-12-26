@@ -1,6 +1,8 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,6 +90,9 @@ class _PictureEditorState extends State<PictureEditor> {
   PictureComposer get composer => c.composer;
 
   int? _selected;
+
+  /// The shape of the picture.
+  Size _canvas = const Size(320, 240);
 
   /// The small picture is selected instead of a text.
   bool _insetSelected = false;
@@ -256,8 +261,6 @@ class _PictureEditorState extends State<PictureEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final picture =
-        c.engine.pictureSize(c.status.mode) ?? (width: 320, height: 240);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Edit picture'),
@@ -278,6 +281,8 @@ class _PictureEditorState extends State<PictureEditor> {
             // A layout can have fewer texts.
             if ((_selected ?? 0) >= composer.texts.length) _selected = null;
             if (composer.inset == null) _insetSelected = false;
+            final picture = c.pictureSize ?? (width: 320, height: 240);
+            _canvas = Size(picture.width.toDouble(), picture.height.toDouble());
             return Column(
               children: [
                 ConstrainedBox(
@@ -368,12 +373,7 @@ class _PictureEditorState extends State<PictureEditor> {
       if (composer.photo != null) ...[
         IconButton(
           tooltip: 'Turn',
-          onPressed: () => composer.update(() {
-            composer
-              ..quarterTurns = (composer.quarterTurns + 1) % 4
-              ..zoom = 1
-              ..pan = Offset.zero;
-          }),
+          onPressed: () => composer.turn(),
           icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
         ),
         IconButton(
@@ -401,7 +401,7 @@ class _PictureEditorState extends State<PictureEditor> {
   List<Widget> _insetTools() => [
     Row(
       children: [
-        const SizedBox(width: 84, child: Text('Corner')),
+        const SizedBox(width: 100, child: Text('Corner')),
         for (final (label, corner, icon) in _corners)
           IconButton(
             tooltip: label,
@@ -420,7 +420,7 @@ class _PictureEditorState extends State<PictureEditor> {
     ),
     Row(
       children: [
-        const SizedBox(width: 84, child: Text('Size')),
+        const SizedBox(width: 100, child: Text('Size')),
         Expanded(
           child: Slider(
             key: const Key('inset size'),
@@ -439,18 +439,74 @@ class _PictureEditorState extends State<PictureEditor> {
     const Padding(
       padding: EdgeInsets.symmetric(vertical: 8),
       child: Text(
-        'Move the photo with one finger and zoom it with two. Tap a text to '
+        'Move the photo with one finger and resize it with two. Tap a text to '
         'change it.',
       ),
+    ),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: SegmentedButton<PhotoFit>(
+        showSelectedIcon: false,
+        segments: [
+          for (final fit in PhotoFit.values)
+            ButtonSegment(value: fit, label: Text(fit.label)),
+        ],
+        selected: {composer.fit},
+        onSelectionChanged: (s) => composer.setFit(s.single),
+      ),
+    ),
+    _sizeSlider(
+      'Size',
+      composer.zoom,
+      PictureComposer.minZoom,
+      PictureComposer.maxZoom,
+      (v) => composer.place(v, composer.pan, _canvas),
+    ),
+    _sizeSlider(
+      'Width',
+      composer.widen,
+      1 / PictureComposer.maxWiden,
+      PictureComposer.maxWiden,
+      (v) {
+        composer
+          ..widen = v
+          ..place(composer.zoom, composer.pan, _canvas);
+      },
     ),
     _slider('Brightness', composer.brightness, (v) => composer.brightness = v),
     _slider('Contrast', composer.contrast, (v) => composer.contrast = v),
     _slider('Colour', composer.saturation, (v) => composer.saturation = v),
   ];
 
+  /// A factor. 1 is reached exactly.
+  Widget _sizeSlider(
+    String label,
+    double value,
+    double min,
+    double max,
+    void Function(double) set,
+  ) => Row(
+    children: [
+      SizedBox(width: 100, child: Text(label)),
+      Expanded(
+        child: Slider(
+          key: Key(label),
+          value: math.log(value.clamp(min, max)),
+          min: math.log(min),
+          max: math.log(max),
+          onChanged: (v) => set(v.abs() < 0.05 ? 1 : math.exp(v)),
+        ),
+      ),
+      SizedBox(
+        width: 48,
+        child: Text('${(100 * value).round()}%', textAlign: TextAlign.end),
+      ),
+    ],
+  );
+
   Widget _slider(String label, double value, void Function(double) set) => Row(
     children: [
-      SizedBox(width: 84, child: Text(label)),
+      SizedBox(width: 100, child: Text(label)),
       Expanded(
         child: Slider(
           key: Key(label),
@@ -493,7 +549,7 @@ class _PictureEditorState extends State<PictureEditor> {
       ),
       Row(
         children: [
-          const SizedBox(width: 84, child: Text('Size')),
+          const SizedBox(width: 100, child: Text('Size')),
           Expanded(
             child: Slider(
               key: const Key('Size'),
@@ -525,7 +581,7 @@ class _PictureEditorState extends State<PictureEditor> {
       spacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SizedBox(width: 84, child: Text(label)),
+        SizedBox(width: 100, child: Text(label)),
         for (final (i, color) in _colors.indexed)
           IconButton(
             tooltip: '$label ${i + 1}',
@@ -701,9 +757,7 @@ class _Layouts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final composer = controller.composer;
-    final size =
-        controller.engine.pictureSize(controller.status.mode) ??
-        (width: 320, height: 240);
+    final size = controller.pictureSize ?? (width: 320, height: 240);
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

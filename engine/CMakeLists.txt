@@ -52,6 +52,8 @@ if(SIGNALQUEST_VOLK)
   include(cmake/volk.cmake)
 endif()
 
+include(cmake/pffft.cmake)
+
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../fldigi/src)
 file(GLOB TINICONV ${SRC}/libtiniconv/*.c)
 set(CORE
@@ -77,7 +79,7 @@ list(TRANSFORM CORE PREPEND ${SRC}/)
 add_library(fldigi_core STATIC ${CORE} ${TINICONV}
   engine.cpp picture_modems.cpp waterfall.cpp wefax_pic.cpp platform_stubs.cpp
   kgstv/image_codec.cpp kgstv/modem.cpp kgstv/protocol.cpp
-  sstv/sstv_codec.cpp third_party/mmsstv/fir.cpp third_party/mmsstv/sstv.cpp)
+  dsp/sound_spectrum.cpp apt/apt_codec.cpp apt/apt_demodulator.cpp sstv/fsk_id.cpp sstv/sstv_codec.cpp third_party/mmsstv/fir.cpp third_party/mmsstv/sstv.cpp)
 if(NOT FLDIGI_PLAIN_MEMORY) # ON to look for unset variables with Valgrind
   target_sources(fldigi_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/zeroed_memory.cpp)
 endif()
@@ -89,7 +91,7 @@ target_include_directories(fldigi_core PUBLIC include ${SRC}/include ${SRC}/libt
 # -O2 even in debug builds: unoptimised, some modems miss real time
 target_compile_options(fldigi_core PRIVATE -w -O2)
 find_package(Threads REQUIRED)
-target_link_libraries(fldigi_core PUBLIC samplerate Threads::Threads)
+target_link_libraries(fldigi_core PUBLIC samplerate Threads::Threads PRIVATE pffft)
 if(ANDROID)
   target_link_libraries(fldigi_core PUBLIC log)
 endif()
@@ -108,6 +110,9 @@ target_link_libraries(rx_bench fldigi_core)
 
 add_executable(cw_speed tests/cw_speed.cpp)
 target_link_libraries(cw_speed fldigi_core)
+
+add_executable(apt_test tests/apt_test.cpp)
+target_link_libraries(apt_test fldigi_core)
 
 add_executable(sstv_test tests/sstv_test.cpp)
 target_link_libraries(sstv_test fldigi_core)
@@ -137,6 +142,7 @@ add_test(NAME cw_speed COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cw_speed.sh $<T
 # PSK-250R from a microphone that delivers little.
 add_test(NAME quiet COMMAND loopback 139 0 0.001)
 add_test(NAME modes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_all.sh $<TARGET_FILE:loopback>)
+add_test(NAME apt COMMAND apt_test)
 
 if(ANDROID)
   add_library(signalquest SHARED mobile_api.cpp android_audio.cpp)

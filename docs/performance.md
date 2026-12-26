@@ -106,11 +106,27 @@ Here 100 % is one core, and Android chose the cores and their speed.
 
 Reception with the screen off was not measured.
 
+## The display and APT
+
+Milliseconds of one fast core for each second of sound:
+
+| | Redmi Note 13 Pro 5G | Xiaomi Pad 6 |
+| --- | --- | --- |
+| Spectrum of 48,000 points, 15.6 times a second | 4.0 | 2.8 |
+| APT, receiving a picture | 2.2 | not measured |
+| APT, searching for one | 10.9 | not measured |
+
 ## Where VOLK is used
 
 - The filter of fldigi's modems (`C_FIR_filter`): `volk_64f_x2_dot_prod_64f`
 - The window of the waterfall: `volk_64f_x2_multiply_64f`
 - Finding the CW signal (`cw_afc.h`): `volk_64f_x2_dot_prod_64f`
+- The spectrum of the display (`dsp/sound_spectrum.h`), with PFFFT:
+  `volk_32f_x2_multiply_32f`, `volk_32fc_magnitude_squared_32f`, `volk_32f_log2_32f` and
+  `volk_32f_s32f_multiply_32f`
+- APT (`apt/apt_demodulator.h`): `volk_32fc_s32fc_x2_rotator2_32fc`,
+  `volk_32fc_x2_dot_prod_32fc` and `volk_32fc_32f_dot_prod_32fc`, and
+  `volk_32f_x2_dot_prod_32f` for sending
 - `engine/dsp/decimating_fir.h`, a filter for complex samples that keeps one of
   every few: `volk_32fc_32f_dot_prod_32fc`. No mode uses it yet.
 

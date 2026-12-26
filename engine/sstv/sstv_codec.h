@@ -6,9 +6,12 @@
 #ifndef FLDIGI_HEADLESS_SSTV_SSTV_CODEC_H_
 #define FLDIGI_HEADLESS_SSTV_SSTV_CODEC_H_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "sstv/fsk_id.h"
 
 class CSSTVDEM;
 class CSSTVMOD;
@@ -24,6 +27,9 @@ const char *FormatName(int mode);
 void PictureSize(int format, int *width, int *height);
 
 using Rgb = std::vector<unsigned char>;
+
+// How the tone is measured, numbered as in MMSSTV.
+enum class Detector { kPll = 0, kZeroCrossing = 1, kHilbert = 2 };
 
 class Receiver {
  public:
@@ -42,14 +48,19 @@ class Receiver {
   // Samples at kSampleRate, full scale +-1
   void Process(const double *, int n);
   void Reset();
+  // The differentiator makes edges sharper, and noise stronger. Both are used
+  // from the next picture on.
+  void SetDetector(Detector detector, bool differentiator);
   bool receiving() const { return begun_; }
   // 0 .. 1, strength of the sync pulses
   double quality() const;
 
  private:
   void DrawPages();
+  void ReportCallsign(const std::string &callsign);
   bool FindSync(int lines);
   bool Draw(const short *ip, const short *sp, bool live);
+  int Sharpen(int level);
   void Put(int x, int y, int r, int g, int b);
   bool LostSignal();
   bool CorrectSlant();
@@ -58,6 +69,9 @@ class Receiver {
 
   Sink *sink_;
   std::unique_ptr<CSSTVDEM> dem_;
+  FskIdDecoder fsk_id_;
+  std::string callsign_;            // the last one
+  int64_t callsign_age_ = 0;        // in samples
   std::vector<short> data_, sync_;  // everything received, for the redraw
   int lines_;
   bool begun_;
@@ -70,6 +84,10 @@ class Receiver {
   int dirty_first_, dirty_last_;
   int sync_pos_, sync_max_, sync_min_;
   double strength_;
+  Detector detector_ = Detector::kHilbert;
+  bool differentiator_ = false;
+  bool sharpen_ = false;  // for the current picture
+  int last_level_ = 0, before_last_level_ = 0;
   int stop_pos_[16], stop_n_, stop_count_, next_slant_;
 };
 

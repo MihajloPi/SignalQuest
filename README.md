@@ -12,7 +12,7 @@
 Digital modes for amateur radio on Android phones and tablets: text, pictures, radiograms
 and small files. SignalQuest uses the modems of
 [fldigi](https://sourceforge.net/projects/fldigi/) with a touch interface, and
-adds SSTV and KG-STV.
+adds SSTV, KG-STV and NOAA APT.
 
 It works through the microphone and speaker, or through an audio cable on the
 headphone jack or USB-C.
@@ -30,7 +30,7 @@ phone and a tablet, the map and the weather. The pictures and texts in them are
 ## What it does
 
 - **More than 200 modes**: PSK, RTTY, CW, Olivia, Contestia, MFSK, THOR,
-  DominoEX, MT63, Throb, Hellschreiber, FSQ, IFKP, SCAMP, SSTV and KG-STV, and
+  DominoEX, MT63, Throb, Hellschreiber, FSQ, IFKP, SCAMP, SSTV, KG-STV and APT, and
   reception of NAVTEX, SITOR-B, WEFAX and WWV. See [the mode list](docs/modes.md).
 - **Auto**: waits for a signal, recognizes its mode, decodes it and waits again.
 - **Pictures**: receive, edit, add callsigns and reports with layouts, send, and

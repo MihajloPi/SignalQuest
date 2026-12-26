@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <ctime>
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "fldigi", __VA_ARGS__)
 
@@ -107,6 +108,21 @@ size_t AndroidAudio::Read(float *buf, size_t n, int samplerate) {
     return 0;
   }
 
+  if (pending_rate_ != samplerate && pending_pos_ < pending_.size()) {
+    // The rest of the last block keeps its duration at the new rate.
+    const std::vector<float> rest(pending_.begin() + pending_pos_,
+                                  pending_.end());
+    const double step = (double)pending_rate_ / samplerate;
+    pending_.resize(rest.size() / step);
+    for (size_t i = 0; i < pending_.size(); i++) {
+      const size_t k = i * step;
+      const float next = rest[std::min(k + 1, rest.size() - 1)];
+      pending_[i] = rest[k] + (i * step - k) * (next - rest[k]);
+    }
+    pending_pos_ = 0;
+  }
+  pending_rate_ = samplerate;
+
   if (pending_pos_ >= pending_.size()) {
     int got = AAudioStream_read(in_, &in_raw_[0], in_raw_.size(), kTimeoutNs);
     if (got <= 0) {
@@ -115,6 +131,7 @@ size_t AndroidAudio::Read(float *buf, size_t n, int samplerate) {
       return 0;
     }
     input_ok = true;
+    if (on_sound) on_sound(&in_raw_[0], got, AAudioStream_getSampleRate(in_));
 
     SRC_DATA d;
     d.src_ratio = (double)samplerate / AAudioStream_getSampleRate(in_);
@@ -164,6 +181,9 @@ void AndroidAudio::Write(const float *buf, size_t n, int samplerate) {
     if (src_process(out_src_, &d)) return;
     buf += d.input_frames_used;
     n -= d.input_frames_used;
+    if (on_sound && d.output_frames_gen > 0)
+      on_sound(&out_buf_[0], d.output_frames_gen,
+               AAudioStream_getSampleRate(out_));
     for (long done = 0; done < d.output_frames_gen;) {
       int w = AAudioStream_write(out_, &out_buf_[done],
                                  d.output_frames_gen - done, kTimeoutNs);
@@ -179,9 +199,37 @@ void AndroidAudio::Write(const float *buf, size_t n, int samplerate) {
   }
 }
 
+void AndroidAudio::PlayToEnd() {
+  const int rate = AAudioStream_getSampleRate(out_);
+  const int64_t end = AAudioStream_getFramesWritten(out_);
+  // Silence keeps the device going until the last sound has left it.
+  const std::vector<float> silence(rate / 4);
+  for (size_t done = 0; done < silence.size();) {
+    const int w = AAudioStream_write(out_, &silence[done],
+                                     silence.size() - done, kTimeoutNs);
+    if (w <= 0) return;
+    done += w;
+  }
+  int64_t frame, time;
+  int64_t wait_us = 300000;
+  if (AAudioStream_getTimestamp(out_, CLOCK_MONOTONIC, &frame, &time) ==
+      AAUDIO_OK) {
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    wait_us = (end - frame) * 1000000 / rate +
+              (time - now.tv_sec * 1000000000LL - now.tv_nsec) / 1000;
+  }
+  __android_log_print(ANDROID_LOG_INFO, "fldigi", "sound ends in %d ms",
+                      (int)(wait_us / 1000));
+  // Bluetooth takes the longest, a few tenths of a second.
+  if (wait_us > 0) usleep(std::min<int64_t>(wait_us, 1000000));
+}
+
 void AndroidAudio::EndTx() {
   if (!out_) return;
-  // requestStop plays what is already buffered
+  // requestStop should play what is already buffered, but some phones cut it
+  // off, and with it the callsign after a picture.
+  PlayToEnd();
   AAudioStream_requestStop(out_);
   aaudio_stream_state_t state = AAUDIO_STREAM_STATE_STOPPING;
   for (int i = 0; i < 10 && state == AAUDIO_STREAM_STATE_STOPPING; i++)

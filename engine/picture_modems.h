@@ -1,7 +1,7 @@
 // Copyright (C) 2026 MihajloPi and SignalQuest contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SSTV and KG-STV as fldigi modems. Desktop fldigi does not have them.
+// SSTV, KG-STV and APT as fldigi modems. Desktop fldigi does not have them.
 #ifndef FLDIGI_HEADLESS_PICTURE_MODEMS_H_
 #define FLDIGI_HEADLESS_PICTURE_MODEMS_H_
 
@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "apt/apt_codec.h"
 #include "kgstv/modem.h"
 #include "modem.h"
 #include "sstv/sstv_codec.h"
@@ -26,10 +27,14 @@ class PictureModem : public modem {
 
   void init() override;
   void restart() override {}
+  // Like init(), but goes on with what is being received.
+  void Adopt();
   int rx_process(const double* samples, int count) override;
   int tx_process() override;
-  // Both have fixed tones, wherever the user taps.
+  // They have fixed tones, wherever the user taps.
   void set_freq(double frequency) override;
+  // The mode of the signal that is being received, or -1.
+  virtual int received_mode() const = 0;
 
  protected:
   PictureModem(trx_mode picture_mode, int sample_rate, double center,
@@ -61,9 +66,12 @@ class SstvModem : public PictureModem, private sstv::Receiver::Sink {
   // The format to send, by position in the list of formats. The receiver
   // recognizes the format itself.
   static void SetTransmitFormat(int index);
+  static void SetDetector(int detector);
+  static void SetDifferentiator(bool on);
 
   void rx_init() override;
   void tx_init() override;
+  int received_mode() const override;
 
  private:
   double Receive(const double* samples, int count) override;
@@ -95,6 +103,7 @@ class KgstvModem : public PictureModem {
 
   void rx_init() override;
   void tx_init() override;
+  int received_mode() const override { return received_mode_; }
 
  private:
   double Receive(const double* samples, int count) override;
@@ -112,11 +121,41 @@ class KgstvModem : public PictureModem {
   std::string picture_callsign_;  // Of the last picture.
   std::vector<bool> tiles_;       // Received ones of the last picture.
   bool receiving_picture_ = false;
+  int received_mode_ = -1;
   int idle_samples_ = 0;  // Since the last packet.
 };
 
-// Receives SSTV and KG-STV pictures while another mode is chosen, for the
-// automatic mode.
+class AptModem : public PictureModem, private apt::Receiver::Sink {
+ public:
+  AptModem();
+
+  static void SetTransmitFormat(bool color);
+  /// Sends what SSB radios let through, or else the standard signal.
+  static void SetSsb(bool on);
+
+  void rx_init() override;
+  void tx_init() override;
+  void set_freq(double frequency) override;
+  int received_mode() const override { return received_mode_; }
+
+ private:
+  double Receive(const double* samples, int count) override;
+  int Generate(double* samples, int count) override;
+  double progress() const override { return transmitter_.progress(); }
+  double scan() const override { return transmitter_.scan(); }
+  bool receiving() const override { return receiver_.receiving(); }
+
+  void PictureBegin(int width) override;
+  void PictureRow(int row, const std::vector<uint8_t>& rgb) override;
+  void PictureEnd(int rows) override;
+
+  apt::Receiver receiver_;
+  apt::Transmitter transmitter_;
+  int received_mode_ = -1;
+};
+
+// Receives pictures of the other picture modes while a mode is chosen, for
+// the automatic mode.
 class PictureWatch {
  public:
   PictureWatch();
@@ -124,19 +163,24 @@ class PictureWatch {
 
   // The chosen mode receives its own pictures, so that one is left out: the
   // SSTV receiver has global state and cannot run twice.
-  void Listen(const float* samples, int count, int rate, bool sstv, bool kgstv);
+  void Listen(const float* samples, int count, int rate, trx_mode chosen);
   void Reset();
+  // Hands over the receiver of a recognized signal, or returns null. The sound
+  // that follows has to be given to its rx_process().
+  std::unique_ptr<PictureModem> Take(int* mode);
 
  private:
   // Converts the sample rate and feeds one receiver.
   struct Branch {
+    const trx_mode mode;
     std::unique_ptr<PictureModem> modem;
     SRC_STATE* resampler = nullptr;
     bool active = false;
   };
   static void Feed(Branch* branch, const float* samples, int count, int rate);
 
-  Branch sstv_, kgstv_;
+  Branch branches_[3] = {{MODE_SSTV}, {MODE_KGSTV}, {MODE_APT}};
+  int rate_ = 8000;
 };
 
 }  // namespace headless

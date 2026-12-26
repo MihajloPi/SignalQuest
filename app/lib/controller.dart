@@ -26,6 +26,7 @@ import 'rig.dart';
 import 'station.dart';
 import 'storm.dart';
 import 'storm_job.dart';
+import 'text_store.dart';
 import 'updates.dart';
 import 'waterfall_colors.dart';
 import 'waterfall_image.dart';
@@ -62,6 +63,37 @@ class LogEntry {
 
   /// The saved copy of a complete [picture].
   PictureRecord? record;
+
+  /// The text from [start] to [end], or the same picture.
+  LogEntry copy([int start = 0, int? end]) =>
+      picture == null ? LogEntry(kind, text.substring(start, end)) : this;
+}
+
+/// A place in the log, which goes on growing.
+class _LogPosition {
+  LogEntry? _entry;
+  int _length = 0;
+
+  void moveToEnd(List<LogEntry> log) {
+    _entry = log.lastOrNull;
+    _length = _entry?.text.length ?? 0;
+  }
+
+  /// The first [count] letters of [entry] were removed.
+  void cut(LogEntry entry, int count) {
+    if (identical(entry, _entry)) _length = math.max(0, _length - count);
+  }
+
+  /// What came since.
+  List<LogEntry> after(List<LogEntry> log) {
+    final i = _entry == null ? -1 : log.indexOf(_entry!);
+    if (i < 0) return [...log];
+    return [
+      if (_entry!.picture == null && _entry!.text.length > _length)
+        _entry!.copy(_length),
+      ...log.skip(i + 1),
+    ];
+  }
 }
 
 /// Owns the engine and everything the screens show.
@@ -216,6 +248,8 @@ class Controller extends ChangeNotifier {
   void sendTone() => _onAir(engine.tune);
 
   late final composer = PictureComposer(prefs);
+  late final texts = TextStore(Directory('${logbook.file.parent.path}/texts'));
+
   late final pictures = PictureStore(
     Directory('${logbook.file.parent.path}/pictures'),
     platform,
@@ -230,6 +264,9 @@ class Controller extends ChangeNotifier {
     'rsid_rx': 1,
     'rsid_tx': 1,
     'kgstv_scale': 10,
+    'apt_ssb': 0,
+    'sstv_detector': 2,
+    'sstv_differentiator': 0,
     'cw_wpm': 18,
     'cw_match': 1, // used here, not by the engine
     'rtty_baud': 1,
@@ -276,12 +313,18 @@ class Controller extends ChangeNotifier {
 
   /// Changes whenever the corresponding image should be drawn again.
   late final waterfall = WaterfallImage(engine.waterfall);
+  late final spectrum = SpectrumLine(engine.spectrum);
 
   /// Tunes to a frequency chosen on the waterfall. The closer it is shown, the
   /// less the engine looks for a CW signal beside it.
   void tune(double hz) {
-    engine.setOption('cw_search', 50 / waterfall.range.zoom);
-    engine.setFrequency(hz);
+    engine.setOption(
+      'cw_search',
+      math.min(50, 50 / waterfall.range.zoom).toDouble(),
+    );
+    // The modems hear less than the waterfall shows.
+    final highest = 4000 - status.bandwidth / 2;
+    engine.setFrequency(math.min(hz, highest));
   }
 
   /// Tells when only the level, the quality, the SNR, the frequency or
@@ -429,7 +472,8 @@ class Controller extends ChangeNotifier {
     _pollEvery(_visiblePoll);
   }
 
-  /// Waits for a signal that tells its mode, decodes it, and waits again.
+  /// Waits for a signal that tells its mode, and changes to that mode. In the
+  /// background it waits again after the signal.
   late bool autoMode = prefs.getBool('auto_mode') ?? false;
 
   /// The mode before [autoMode].
@@ -444,19 +488,18 @@ class Controller extends ChangeNotifier {
   /// True while no mode has been recognized.
   bool get waiting => autoMode && status.mode == _waitingMode;
 
-  /// The user is writing an answer, for which the mode is still needed.
-  bool composing = false;
+  /// The engine has been [waiting] since the last recognized signal.
+  bool _wasWaiting = false;
 
   DateTime _lastActivity = DateTime.now();
-  bool _answered = false;
 
   /// Slow modes deliver the last text long after the signal.
   static const _autoReturn = Duration(seconds: 30);
-  static const _autoReturnAfterAnswer = Duration(minutes: 3);
 
   void setAutoMode(bool on) {
     if (on == autoMode) return;
     autoMode = on;
+    _wasWaiting = false;
     prefs.setBool('auto_mode', on);
     if (on) {
       if (status.mode >= 0) _manualMode = status.mode;
@@ -478,7 +521,9 @@ class Controller extends ChangeNotifier {
   /// In the background only the chosen mode is received, unless [autoMode] is
   /// on.
   void _applyReceivers() {
-    engine.setOption('auto_mode', autoMode ? 1 : 0);
+    // 2 receives pictures without changing to their mode.
+    final watching = inBackground ? 2.0 : 1.0;
+    engine.setOption('auto_mode', autoMode ? watching : 0);
     final rsid = autoMode || (!inBackground && options['rsid_rx'] != 0);
     engine.setOption('rsid_rx', rsid ? 1 : 0);
   }
@@ -501,6 +546,15 @@ class Controller extends ChangeNotifier {
   bool get _isNoise =>
       _recentText.length == 40 && _rare.allMatches(_recentText).length >= 4;
 
+  void _followRecognizedMode() {
+    if (waiting) _wasWaiting = true;
+    if (autoMode && _wasWaiting && !waiting && !inBackground) {
+      setAutoMode(false);
+      showSentPictures.value = false;
+    }
+  }
+
+  /// Only happens in the background.
   void _returnToWaiting() {
     final now = DateTime.now();
     final passed = math.min(
@@ -510,7 +564,6 @@ class Controller extends ChangeNotifier {
     _lastPoll = now;
     if (!autoMode || waiting) {
       _lastActivity = now;
-      _answered = false;
       _signalSeconds = 0;
       _bestSnr = double.negativeInfinity;
       _recentText = '';
@@ -522,13 +575,10 @@ class Controller extends ChangeNotifier {
     final heard = snr != null && snr > _bestSnr - _fadingDb && !_isNoise;
     _signalSeconds += heard ? passed : -passed / 2;
     _signalSeconds = _signalSeconds.clamp(0, _enoughSignal + 1);
-    if (transmitting) _answered = true;
-    if (transmitting ||
-        (composing && !inBackground) ||
-        _signalSeconds >= _enoughSignal) {
+    if (_signalSeconds >= _enoughSignal) {
       _lastActivity = now;
-    } else if (now.difference(_lastActivity) >
-        (_answered && !inBackground ? _autoReturnAfterAnswer : _autoReturn)) {
+    } else if (inBackground && now.difference(_lastActivity) > _autoReturn) {
+      _wasWaiting = false;
       engine.setMode(_waitingMode);
     }
   }
@@ -599,6 +649,7 @@ class Controller extends ChangeNotifier {
     Future<void>? waterfallLoads;
     if (status.waterfallSeq != old.waterfallSeq && !inBackground) {
       waterfallLoads = waterfall.update(status.waterfallSeq);
+      spectrum.update(waterfall.range);
     }
     if (status.rasterSeq != old.rasterSeq) _readRaster();
     if (status.pictureSeq != old.pictureSeq && status.pictureWidth > 0) {
@@ -607,8 +658,15 @@ class Controller extends ChangeNotifier {
         status.pictureHeight,
         engine.picture(status.pictureWidth, status.pictureHeight),
       );
-      picture.value = data;
       if (status.pictureCount != old.pictureCount) {
+        _clearedRows = 0;
+        _clearedPixels = null;
+      }
+      _wholePicture = data;
+      picture.value = _withoutCleared(data);
+      if (status.pictureCount != old.pictureCount) {
+        pictureArriving = true;
+        if (mode?.group == 'SSTV') pictureCall = '';
         _incoming = _picturesInText
             ? LogEntry.picture(TextKind.rx, data)
             : null;
@@ -618,29 +676,37 @@ class Controller extends ChangeNotifier {
         _incoming?.picture!.value = data;
       }
     }
-    if (!transmitting && _wasTransmitting(old)) _unsentPictures.clear();
+    if (!transmitting && _wasTransmitting(old)) {
+      _unsentPictures.clear();
+      sendingPicture.value = null;
+    }
     _matchCwSpeed();
     if (_followOutgoing()) changed = true;
     if (status.savedSeq != old.savedSeq &&
         status.savedWidth > 0 &&
         !_savedBefore(status.savedSeq)) {
+      pictureArriving = false;
       final data = PictureData(
         status.savedWidth,
         status.savedHeight,
         engine.savedPicture(status.savedWidth, status.savedHeight),
       );
       _incoming?.picture!.value = data;
-      savePicture(data, source: status.savedSource, entry: _incoming);
+      final kept = _clearedRows > 0 ? data.from(_clearedRows) : data;
+      if (kept != null) {
+        savePicture(kept, source: status.savedSource, entry: _incoming);
+      }
       _incoming = null;
     }
+    _followRecognizedMode();
     _returnToWaiting();
     if (_serviceRunning && _receptionText != _describeReception()) {
       _receptionText = _describeReception();
       unawaited(platform.updateReception(_receptionText));
     }
     if (status.mode != old.mode && status.mode >= 0) {
+      _showWholeSignal();
       _lastActivity = DateTime.now();
-      _answered = false;
       if (!autoMode) prefs.setInt('mode', status.mode);
       raster.value = const [];
     }
@@ -688,7 +754,7 @@ class Controller extends ChangeNotifier {
 
   /// The modes for pictures have a screen of their own.
   bool get _picturesInText =>
-      !const {'SSTV', 'KG-STV', 'WEFAX'}.contains(mode?.group);
+      !const {'SSTV', 'KG-STV', 'WEFAX', 'APT'}.contains(mode?.group);
 
   static const _maxLogPictures = 50;
 
@@ -791,6 +857,7 @@ class Controller extends ChangeNotifier {
       }
     }
     entry.text += out.toString();
+    if (run.kind == TextKind.rx && run.text.contains('\n')) _findRadiogram();
     if (run.kind == TextKind.tx &&
         _unsentPictures.isNotEmpty &&
         _announcement.hasMatch(entry.text)) {
@@ -802,7 +869,10 @@ class Controller extends ChangeNotifier {
       total -= log.removeAt(0).text.length;
     }
     if (total > _maxLog) {
-      entry.text = entry.text.substring(entry.text.length - _maxLog);
+      final cut = entry.text.length - _maxLog;
+      entry.text = entry.text.substring(cut);
+      _contactEnd.cut(entry, cut);
+      _radiogramEnd.cut(entry, cut);
     }
   }
 
@@ -969,9 +1039,105 @@ class Controller extends ChangeNotifier {
   }
 
   /// Sends a picture made for the current mode, and keeps a copy.
+  /// The parts of the line that a picture of any height can take.
+  static const pictureWidths = [1.0, 0.75, 0.5, 0.25];
+  late double _pictureWidth = prefs.getDouble('picture_width') ?? 0.5;
+  double get pictureWidth => _pictureWidth;
+  set pictureWidth(double part) {
+    _pictureWidth = part;
+    prefs.setDouble('picture_width', part);
+    notifyListeners();
+  }
+
+  /// Longer pictures are made smaller. More than 40 minutes of APT.
+  static const _maxRows = 5000;
+
+  /// The size of the picture to send in this mode, or null if it sends none.
+  /// Where any height is possible, the picture has the shape of the photo.
+  ({int width, int height})? get pictureSize {
+    final size = engine.pictureSize(status.mode);
+    if (size == null || size.height > 0) return size;
+    final width = math.max(
+      1,
+      math
+          .min(size.width * pictureWidth, _maxRows * composer.aspectRatio)
+          .round(),
+    );
+    return (
+      width: width,
+      height: math.max(1, (width / composer.aspectRatio).round()),
+    );
+  }
+
+  /// The time to send that picture, or null if the mode has a fixed height.
+  /// Two lines in a second, with eleven black ones around the picture.
+  static Duration _aptTime(int height) =>
+      Duration(milliseconds: 500 * (height + 11));
+
+  /// The end of [picture] is still to come.
+  bool pictureArriving = false;
+
+  Duration? get pictureTime {
+    if (engine.pictureSize(status.mode)?.height != 0) return null;
+    return _aptTime(pictureSize!.height);
+  }
+
+  /// Unless the user has chosen another zoom.
+  void _showWholeSignal() {
+    if (mode?.group == 'APT') {
+      if (identical(waterfall.range, WaterfallRange.standard)) {
+        waterfall.range = WaterfallRange.apt;
+      }
+    } else if (identical(waterfall.range, WaterfallRange.apt)) {
+      waterfall.range = WaterfallRange.standard;
+    }
+  }
+
+  /// [picture] with what was cleared.
+  PictureData? _wholePicture;
+
+  /// What was cleared: rows at the top of a picture that grows, or else the
+  /// contents at that time.
+  int _clearedRows = 0;
+  Uint8List? _clearedPixels;
+
+  /// The height of a fax or a satellite picture is not known before its end.
+  bool get _pictureGrows => mode?.group == 'APT' || mode?.group == 'WEFAX';
+
+  /// Removes what is on the screen, such as noise before the picture. If more
+  /// arrives, it is shown without that.
+  void clearPicture() {
+    final whole = _wholePicture;
+    if (pictureArriving && whole != null) {
+      if (_pictureGrows) {
+        _clearedRows = whole.usedRows;
+      } else {
+        _clearedPixels = whole.rgba;
+      }
+    }
+    picture.value = null;
+  }
+
+  PictureData? _withoutCleared(PictureData p) => _clearedRows > 0
+      ? p.from(_clearedRows)
+      : _clearedPixels == null
+      ? p
+      : p.changedSince(_clearedPixels!);
+
+  /// The picture on the air, except in a radiogram.
+  final sendingPicture = ValueNotifier<PictureData?>(null);
+  Duration? _sendingTime;
+
+  Duration? get sendingTimeLeft => _sendingTime == null
+      ? null
+      : _sendingTime! * (1 - status.txPercent / 100);
+
   void sendPicture(PictureData p) {
     _onAir(() {
-      engine.transmitPicture(p.rgba);
+      _sendingTime = mode?.group == 'APT' ? _aptTime(p.height) : null;
+      sendingPicture.value = p;
+      final width = engine.pictureSize(status.mode)?.width ?? p.width;
+      engine.transmitPicture(p.centredIn(width).rgba);
       unawaited(savePicture(p, sent: true));
     });
   }
@@ -986,12 +1152,112 @@ class Controller extends ChangeNotifier {
       final call = station['mycall']!;
       engine.transmitRadiogram('de $call\n${text}de $call\n', pictures);
       _unsentPictures.clear();
+      final entries = <LogEntry>[];
+      final texts = text.split(pictureMark);
       for (final p in pictures) {
         final entry = LogEntry.picture(TextKind.tx, p.data);
         _unsentPictures.add(entry);
         unawaited(savePicture(p.data, sent: true, entry: entry));
+        if (texts.isNotEmpty) {
+          entries.add(LogEntry(TextKind.tx, texts.removeAt(0)));
+        }
+        entries.add(entry);
       }
+      entries.addAll([for (final t in texts) LogEntry(TextKind.tx, t)]);
+      unawaited(_saveText(TextGroup.sent, entries, call: qso['CALL']!));
     });
+  }
+
+  /// Up to where [log] is in a saved contact, or in a found radiogram.
+  final _contactEnd = _LogPosition(), _radiogramEnd = _LogPosition();
+
+  final _savingPictures = <Future<void>>{};
+
+  static final _picMark = RegExp(r'(Sending )?Pic:\d+x\d+C?(p\d)?;');
+
+  /// Keeps [entries] in [texts], once their pictures are saved.
+  Future<void> _saveText(
+    TextGroup group,
+    List<LogEntry> entries, {
+    String call = '',
+  }) async {
+    final modeName = mode?.name ?? '';
+    final time = DateTime.now().toUtc();
+    if (_savingPictures.isNotEmpty) await Future.wait([..._savingPictures]);
+    final parts = <TextPart>[];
+    for (final e in entries) {
+      final sent = e.kind == TextKind.tx;
+      if (e.picture == null) {
+        final text = e.text.replaceAll(_picMark, '');
+        if (text.trim().isNotEmpty) parts.add(TextPart(text, sent: sent));
+      } else if (e.record case final record?) {
+        parts.add(TextPart(record.name, sent: record.sent, isPicture: true));
+      }
+    }
+    if (parts.isEmpty) return;
+    try {
+      texts.add(
+        TextRecord(
+          group: group,
+          time: time,
+          mode: modeName,
+          call: call,
+          parts: parts,
+        ),
+      );
+    } on FileSystemException catch (e) {
+      message = 'The text was not saved: ${e.osError?.message ?? e.message}';
+      notifyListeners();
+    }
+  }
+
+  /// Keeps the text on the screen; the user asked for it.
+  Future<void> saveLog() => _saveText(
+    log.any((e) => e.kind == TextKind.tx)
+        ? TextGroup.contact
+        : TextGroup.received,
+    [for (final e in log) e.copy()],
+    call: qso['CALL']!,
+  );
+
+  static final _radiogramCall = RegExp(
+    r'^de ([A-Z0-9/]{3,})[ \r]*\n',
+    multiLine: true,
+  );
+
+  /// SignalQuest sends "de" and its callsign on a line before and after each
+  /// radiogram.
+  void _findRadiogram() {
+    if (!radiogramModes.contains(mode?.name)) return;
+    final entries = _radiogramEnd.after(log);
+    int? first;
+    late RegExpMatch start;
+    for (final (i, e) in entries.indexed) {
+      if (e.kind != TextKind.rx || e.picture != null) continue;
+      for (final match in _radiogramCall.allMatches(e.text)) {
+        if (first == null || match[1] != start[1]) {
+          first = i;
+          start = match;
+          continue;
+        }
+        final found = [
+          for (var k = first; k <= i; k++)
+            entries[k].copy(
+              k == first ? start.end : 0,
+              k == i ? match.start : null,
+            ),
+        ];
+        if (found.every((e) => e.picture == null && e.text.trim().isEmpty)) {
+          // The end of one whose start was not received, and the next start.
+          first = i;
+          start = match;
+          continue;
+        }
+        _radiogramEnd.moveToEnd(log);
+        unawaited(_saveText(TextGroup.received, found, call: match[1]!));
+        return;
+      }
+    }
   }
 
   /// Clears the received text and returns it for [restoreLog].
@@ -1012,18 +1278,21 @@ class Controller extends ChangeNotifier {
   /// Whether the picture screen shows what is sent instead of received.
   final showSentPictures = ValueNotifier(false);
 
-  /// The tab on the screen: 0 for the radio, 1 for the pictures.
+  /// The tab on the screen: 0 for the radio, 1 for pictures, 2 for text.
   final tab = ValueNotifier(0);
 
   /// The station that sent the last picture. SSTV sends the callsign after
   /// the picture, KG-STV before it.
   String heardCall = '';
 
+  /// The sender of the picture that is shown, or empty.
+  String pictureCall = '';
+
   void _hearCallsign(String call) {
     if (!looksLikeCallsign(call)) return;
     // A callsign that the operator has typed is not replaced.
     if (qso['CALL']!.isEmpty || qso['CALL'] == heardCall) setQso('CALL', call);
-    heardCall = call;
+    heardCall = pictureCall = call;
     pictures.nameLastReceived(call);
   }
 
@@ -1034,6 +1303,23 @@ class Controller extends ChangeNotifier {
     bool sent = false,
     PictureSource source = PictureSource.mode,
     LogEntry? entry,
+  }) {
+    late final Future<void> saving;
+    saving = _savePicture(
+      p,
+      sent: sent,
+      source: source,
+      entry: entry,
+    ).whenComplete(() => _savingPictures.remove(saving));
+    _savingPictures.add(saving);
+    return saving;
+  }
+
+  Future<void> _savePicture(
+    PictureData p, {
+    required bool sent,
+    required PictureSource source,
+    LogEntry? entry,
   }) async {
     try {
       final name = await pictures.add(
@@ -1043,6 +1329,7 @@ class Controller extends ChangeNotifier {
         mode: switch (source) {
           PictureSource.sstv => 'SSTV',
           PictureSource.kgstv => 'KG-STV',
+          PictureSource.apt => 'APT',
           PictureSource.mode => mode?.name ?? '',
         },
         call: sent
@@ -1305,6 +1592,12 @@ class Controller extends ChangeNotifier {
   /// Adds the contact in progress to the logbook, with the mode and the
   /// station data of this moment.
   void logQso(Contact fields) {
+    unawaited(
+      _saveText(TextGroup.contact, [
+        for (final e in _contactEnd.after(log)) e.copy(),
+      ], call: fields['CALL'] ?? ''),
+    );
+    _contactEnd.moveToEnd(log);
     final power = RegExp(r'[0-9.]+').stringMatch(station['mypower']!) ?? '';
     final now = DateTime.now().toUtc();
     logbook.contacts.add({
@@ -1413,7 +1706,9 @@ class Controller extends ChangeNotifier {
       ..dispose();
     _stormTimer?.cancel();
     waterfall.dispose();
+    spectrum.dispose();
     live.dispose();
+    sendingPicture.dispose();
     logChanged.dispose();
     raster.dispose();
     picture.dispose();

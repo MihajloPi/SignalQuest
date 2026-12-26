@@ -26,7 +26,7 @@ class WaterfallImage extends ChangeNotifier {
   WaterfallImage(this._read);
   final ({int total, Uint8List rgba}) Function(int rows, WaterfallRange) _read;
 
-  WaterfallRange _range = WaterfallRange.all;
+  WaterfallRange _range = WaterfallRange.standard;
   WaterfallRange get range => _range;
 
   /// Until the rows are loaded again, the old ones are stretched to fit.
@@ -153,5 +153,32 @@ class WaterfallImage extends ChangeNotifier {
     }
     _strips.clear();
     super.dispose();
+  }
+}
+
+/// The signal strength over the frequencies at this moment. It is only read
+/// while something shows it.
+class SpectrumLine extends ChangeNotifier {
+  SpectrumLine(this._read);
+  final Uint8List Function(WaterfallRange) _read;
+
+  /// What the lowest and the highest level mean, in dB above the noise.
+  static const bottomDb = -3.0, topDb = 42.0;
+
+  /// From 0 to 1, over [range].
+  final levels = Float32List(waterfallWidth);
+  WaterfallRange range = WaterfallRange.standard;
+
+  void update(WaterfallRange range) {
+    if (!hasListeners) return;
+    final now = _read(range);
+    final moved = range != this.range;
+    this.range = range;
+    for (var i = 0; i < levels.length; i++) {
+      final change = now[i] / 255 - levels[i];
+      // Rises fast and falls slowly, so that short signals can be seen.
+      levels[i] += moved ? change : change * (change > 0 ? 0.6 : 0.25);
+    }
+    notifyListeners();
   }
 }

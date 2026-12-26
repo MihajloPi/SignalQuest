@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.7 - 2026-12-26
+
+- APT, the picture mode of the NOAA weather satellites: receives and sends, in black
+  and white or in colour, with pictures of any height. It can be sent as standard AM or,
+  for HF, in a form that fits into the filter of an SSB radio
+- While a phone sends a picture, the picture has its own window. It can be made small to
+  use the other tabs
+- What is on the screen can be cleared while a picture arrives, such as noise before it
+- The photo editor has Fill, Fit and Stretch, and the photo can be moved and resized
+  freely
+- Tablets show the spectrum above the waterfall
+- The waterfall and the spectrum show up to 20 kHz when zoomed out. They start with 0 to
+  2700 Hz
+- The chosen SSTV, KG-STV or APT format follows the received picture, so that the
+  answer is sent in the same one
+- SSTV and KG-STV: the layouts are buttons below the picture. CQ needs neither a
+  photo nor the callsign of another station
+- Tablets in landscape show pictures, received text and the text to send on the right;
+  the waterfall and the commands are on the left
+- The end of a transmission is no longer cut off on some phones. SSTV pictures lost
+  their callsign (FSKID) that way
+- The new Text tab keeps the text of logged contacts and the received and sent
+  radiograms, with their pictures
+- SSTV: choose the detector (Hilbert transform, PLL or zero crossing) and the
+  differentiator below the modes, as in MMSSTV
+- The callsign sent with a picture (FSKID) is shown below it, and is read also with
+  the echo of a room
+- A picture that arrives while you prepare one is shown on the TX side
+- Auto changes to the mode of the signal it recognizes and stays there. In the
+  background it goes on waiting for the next signal
+
 ## 1.0.6 - 2026-12-26
 
 - Checks for a newer version on GitHub at each start; can be turned off in the

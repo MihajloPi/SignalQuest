@@ -18,7 +18,7 @@ enum ModeKind {
   final String label;
 
   static ModeKind of(Mode mode) => switch (mode.group) {
-    'SSTV' || 'WEFAX' => images,
+    'SSTV' || 'WEFAX' || 'APT' => images,
     // Radiograms: text with pictures in between.
     'MFSK' || 'THOR' || 'IFKP' || 'FSQ' || 'KG-STV' => mixed,
     'Measurement' || 'Waterfall only' => other,
@@ -114,6 +114,7 @@ class _ModePickerState extends State<ModePicker> {
       initiallyExpanded: group.value.any((m) => m.id == widget.current),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       expandedAlignment: Alignment.topLeft,
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           spacing: 8,
@@ -131,9 +132,106 @@ class _ModePickerState extends State<ModePicker> {
           _RttySettings(controller),
         if (widget.controller case final controller? when group.key == 'KG-STV')
           _KgStvSettings(controller),
+        if (widget.controller case final controller? when group.key == 'APT')
+          _AptSettings(controller),
+        if (widget.controller case final controller? when group.key == 'SSTV')
+          _SstvSettings(controller),
       ],
     );
   }
+}
+
+/// How pictures are received, as in MMSSTV.
+class _SstvSettings extends StatelessWidget {
+  const _SstvSettings(this.controller);
+  final Controller controller;
+
+  static const _detectors = [
+    (2.0, 'Hilbert transform', 'Best for good signals'),
+    (0.0, 'PLL', 'Phase-locked loop'),
+    (1.0, 'Zero crossing', 'Best for noisy signals'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final detector = controller.options['sstv_detector'];
+      return Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Detector'),
+            subtitle: Text(_detectors.firstWhere((d) => d.$1 == detector).$3),
+            trailing: DropdownButton<double>(
+              key: const Key('sstv_detector'),
+              value: detector,
+              items: [
+                for (final (value, label, _) in _detectors)
+                  DropdownMenuItem(value: value, child: Text(label)),
+              ],
+              onChanged: (v) => controller.setOption('sstv_detector', v!),
+            ),
+          ),
+          SwitchListTile(
+            key: const Key('sstv_differentiator'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Differentiator'),
+            subtitle: const Text('Sharper edges, but also more noise'),
+            value: controller.options['sstv_differentiator'] != 0,
+            onChanged: (v) =>
+                controller.setOption('sstv_differentiator', v ? 1 : 0),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// How APT pictures are sent. Both kinds are received.
+class _AptSettings extends StatelessWidget {
+  const _AptSettings(this.controller);
+  final Controller controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final ssb = controller.options['apt_ssb'] != 0;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Modulation'),
+            trailing: DropdownButton<double>(
+              key: const Key('apt_ssb'),
+              value: controller.options['apt_ssb'],
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('Standard (AM)')),
+                DropdownMenuItem(value: 1, child: Text('SSB (for HF)')),
+              ],
+              onChanged: (v) => controller.setOption('apt_ssb', v!),
+            ),
+          ),
+          Text(
+            ssb
+                ? 'Fits into the filter of an SSB radio, up to 2.6 kHz. Set '
+                      'the radio to USB. Other programs show such pictures '
+                      'less sharp.'
+                : 'As sent by the NOAA weather satellites, up to 4.5 kHz: for '
+                      'FM or a cable.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Pictures can have any height. Colour is an addition; other '
+            'programs show such pictures in black and white. Both kinds of '
+            'modulation are received.',
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _KgStvSettings extends StatelessWidget {

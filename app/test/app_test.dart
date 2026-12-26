@@ -33,6 +33,8 @@ import 'package:signalquest/radiogram_page.dart';
 import 'package:signalquest/picture_gallery.dart';
 import 'package:signalquest/picture_store.dart';
 import 'package:signalquest/picture_view.dart';
+import 'package:signalquest/text_store.dart';
+import 'package:signalquest/texts_page.dart';
 import 'package:signalquest/waterfall.dart';
 import 'package:signalquest/waterfall_colors.dart';
 import 'package:signalquest/waterfall_image.dart';
@@ -80,6 +82,8 @@ class FakeRig extends Rig {
 }
 
 class FakeEngine implements Engine {
+  /// Of received pictures.
+  int brightness = 0;
   final calls = <String>[];
   final text = <TextRun>[];
   var next = const StatusSnapshot(
@@ -98,6 +102,8 @@ class FakeEngine implements Engine {
     Mode(6, 'CW', 'CW', adif: 'CW'),
     Mode(7, 'Martin 1', 'SSTV'),
     Mode(8, 'MSK', 'KG-STV'),
+    Mode(11, 'NOAA APT', 'APT'),
+    Mode(12, 'APT colour', 'APT'),
     Mode(10, 'MFSK-32', 'MFSK'),
     Mode(5, 'Freq Analysis', 'Measurement', canTransmit: false),
     Mode(9, 'NULL', 'Waterfall only', canTransmit: false),
@@ -122,8 +128,11 @@ class FakeEngine implements Engine {
   @override
   void fax({required bool receive}) => calls.add('fax $receive');
   @override
-  ({int width, int height})? pictureSize(int mode) =>
-      mode == 7 || mode == 8 ? (width: 320, height: 256) : null;
+  ({int width, int height})? pictureSize(int mode) => mode == 7 || mode == 8
+      ? (width: 320, height: 256)
+      : mode == 11 || mode == 12
+      ? (width: 909, height: 0)
+      : null;
   @override
   void transmitPicture(Uint8List rgba) => calls.add('picture ${rgba.length}');
   @override
@@ -149,6 +158,10 @@ class FakeEngine implements Engine {
   }
 
   @override
+  Uint8List spectrum(WaterfallRange range) =>
+      Uint8List(waterfallWidth)..fillRange(300, 310, 255);
+
+  @override
   ({int total, Uint8List rgba}) waterfall(int rows, WaterfallRange range) {
     waterfallRows.add(rows);
     return (
@@ -164,7 +177,9 @@ class FakeEngine implements Engine {
   @override
   RasterColumns readRaster() => RasterColumns(0, Uint8List(0));
   @override
-  Uint8List picture(int width, int height) => Uint8List(width * height * 4);
+  Uint8List picture(int width, int height) =>
+      Uint8List(width * height * 4)
+        ..fillRange(0, width * height * 4, brightness);
   @override
   Uint8List savedPicture(int width, int height) => picture(width, height);
   @override
@@ -494,7 +509,7 @@ void main() {
   testWidgets('tapping the waterfall tunes', (tester) async {
     await launch(tester);
     await tester.tap(find.bySemanticsLabel('Waterfall, tap to tune'));
-    expect(engine.calls.last, 'freq 1500');
+    expect(engine.calls.last, 'freq 1350');
     await finish(tester);
   });
 
@@ -1245,7 +1260,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('auto waits, decodes and waits again', (tester) async {
+  testWidgets('auto changes to the recognized mode', (tester) async {
     await launch(tester);
     await report(
       tester,
@@ -1254,6 +1269,10 @@ void main() {
     await tester.tap(find.byKey(const Key('auto')));
     await tester.pump();
     expect(engine.calls, containsAllInOrder(['mode 9', 'auto_mode 1.0']));
+
+    // The engine still reports the old mode, which is not a recognized one.
+    await report(tester, engine.next);
+    expect(controller.autoMode, isTrue);
     await report(
       tester,
       const StatusSnapshot(state: EngineState.receiving, mode: 9),
@@ -1263,35 +1282,57 @@ void main() {
     expect(controller.prefs.getInt('mode'), 1);
 
     // The engine has recognized RTTY.
+    engine.calls.clear();
     await report(
       tester,
       const StatusSnapshot(state: EngineState.receiving, mode: 3, snr: 12),
     );
-    expect(controller.waiting, isFalse);
-    engine.calls.clear();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await report(
-      tester,
-      const StatusSnapshot(state: EngineState.receiving, mode: 3),
-    );
-    expect(engine.calls, isNot(contains('mode 9')));
+    expect(controller.autoMode, isFalse);
+    expect(engine.calls, contains('auto_mode 0.0'));
+    expect(controller.prefs.getInt('mode'), 3);
     controller.expireActivity();
     await report(tester, engine.next);
-    expect(engine.calls, contains('mode 9'));
+    expect(engine.calls.where((c) => c.startsWith('mode ')), isEmpty);
 
-    // Not while an answer is being written.
-    engine.calls.clear();
-    controller
-      ..composing = true
-      ..expireActivity();
-    await report(tester, engine.next);
-    expect(engine.calls, isNot(contains('mode 9')));
-
+    // A mode chosen by hand ends it too.
+    await tester.tap(find.byKey(const Key('auto')));
+    await tester.pump();
     controller.chooseMode(2);
     expect(controller.autoMode, isFalse);
     expect(engine.calls, containsAllInOrder(['auto_mode 0.0', 'mode 2']));
+    await finish(tester);
+  });
+
+  testWidgets('auto waits again in the background', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'background': true, 'auto_mode': true},
+    );
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 9),
+    );
+    controller.leave();
+    expect(controller.inBackground, isTrue);
+    expect(engine.calls, contains('auto_mode 2.0'));
+    engine
+      ..calls.clear()
+      ..next = const StatusSnapshot(state: EngineState.receiving, mode: 3);
+    await tester.pump(const Duration(seconds: 3));
+    expect(controller.autoMode, isTrue);
+    controller.expireActivity();
+    await tester.pump(const Duration(seconds: 3));
+    expect(engine.calls, contains('mode 9'));
+
+    // Back on the screen the app stays in the mode of a new signal.
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 9);
+    await tester.pump(const Duration(seconds: 3));
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 2);
+    await tester.pump(const Duration(seconds: 3));
+    await controller.enter();
+    await report(tester, engine.next);
+    expect(controller.autoMode, isFalse);
+    expect(controller.status.mode, 2);
     await finish(tester);
   });
 
@@ -1691,6 +1732,141 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a picture on the air has its own window', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    final c = tester.widget<HomePage>(find.byType(HomePage)).controller;
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 12),
+    );
+    c.sendPicture(PictureData(909, 109, Uint8List(909 * 109 * 4)));
+    await report(
+      tester,
+      const StatusSnapshot(
+        state: EngineState.transmitting,
+        mode: 12,
+        txPercent: 25,
+        txScan: 0.2,
+      ),
+    );
+    await settle(tester);
+    expect(find.text('Sending APT colour'), findsOne);
+    expect(find.text('25%, 0:45 left'), findsOne);
+
+    // Sending continues while another tab is open, and the bar leads back.
+    engine.calls.clear();
+    await tester.tap(find.byKey(const Key('minimize sending')));
+    await settle(tester);
+    expect(find.text('Sending APT colour'), findsNothing);
+    await tester.tap(find.byKey(const Key('pictures_tab')));
+    await settle(tester);
+    expect(find.text('Sending 25%, 0:45 left'), findsOne);
+    expect(engine.calls.where((call) => call.startsWith('receive')), isEmpty);
+    await tester.tap(find.byKey(const Key('sending bar')));
+    await settle(tester);
+    expect(find.text('Sending APT colour'), findsOne);
+
+    // Both disappear at the end.
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 12),
+    );
+    await settle(tester);
+    expect(find.text('Sending APT colour'), findsNothing);
+    expect(find.byKey(const Key('sending bar')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a satellite picture grows from the top', (tester) async {
+    await launch(tester);
+    Future<PixelView> received(int height, {int saved = 0}) async {
+      await report(
+        tester,
+        StatusSnapshot(
+          state: EngineState.receiving,
+          mode: 12,
+          pictureCount: 1,
+          pictureSeq: height + saved,
+          pictureWidth: 909,
+          pictureHeight: height,
+          savedSeq: saved,
+          savedWidth: saved * 909,
+          savedHeight: saved * height,
+        ),
+      );
+      return tester.widget(find.byKey(const Key('received picture')));
+    }
+
+    var view = await received(20);
+    expect((view.fit, view.alignment), (BoxFit.fitWidth, Alignment.topCenter));
+    // The newest lines stay visible when it is higher than its place.
+    view = await received(4000);
+    expect(
+      (view.fit, view.alignment),
+      (BoxFit.fitWidth, Alignment.bottomCenter),
+    );
+    view = await received(4000, saved: 1);
+    expect((view.fit, view.alignment), (BoxFit.contain, Alignment.topCenter));
+
+    // All of its spectrum is visible, and that of other modes again later.
+    final c = tester.widget<HomePage>(find.byType(HomePage)).controller;
+    expect(c.waterfall.range, WaterfallRange.apt);
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 1),
+    );
+    expect(c.waterfall.range, WaterfallRange.standard);
+    await finish(tester);
+  });
+
+  test('clearing removes what came before', () {
+    PictureData rows(List<int> values) => PictureData(
+      1,
+      values.length,
+      Uint8List.fromList([
+        for (final v in values) ...[v, v, v, 255],
+      ]),
+    );
+    List<int> values(PictureData p) => [
+      for (var i = 0; i < p.rgba.length; i += 4) p.rgba[i],
+    ];
+    expect(rows([5, 0, 7, 0, 0]).usedRows, 3);
+    expect(rows([0, 0]).usedRows, 0);
+    expect(values(rows([5, 6, 7]).from(2)!), [7]);
+    expect(rows([5, 6]).from(2), null);
+    expect(values(rows([5, 6, 9]).changedSince(rows([5, 6, 0]).rgba)), [
+      0,
+      0,
+      9,
+    ]);
+  });
+
+  testWidgets('noise before a picture can be cleared', (tester) async {
+    await launch(tester);
+    Future<void> receive(int mode, int count, int height) => report(
+      tester,
+      StatusSnapshot(
+        state: EngineState.receiving,
+        mode: mode,
+        pictureCount: count,
+        pictureSeq: 1000 * count + height,
+        pictureWidth: 20,
+        pictureHeight: height,
+      ),
+    );
+    final c = tester.widget<HomePage>(find.byType(HomePage)).controller;
+    engine.brightness = 9;
+    await receive(12, 1, 30);
+    await tester.tap(find.byKey(const Key('clear picture')));
+    await tester.pump();
+    expect(find.byKey(const Key('received picture')), findsNothing);
+    await receive(12, 1, 34);
+    expect(c.picture.value!.height, 4);
+    await receive(12, 2, 30);
+    expect(c.picture.value!.height, 30);
+    await finish(tester);
+  });
+
   testWidgets('a new window does not save the last picture again', (
     tester,
   ) async {
@@ -1750,6 +1926,38 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a picture that arrives on the TX side is shown there', (
+    tester,
+  ) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myqth': 'Nis'},
+    );
+    StatusSnapshot status(int count, EngineState state) => StatusSnapshot(
+      state: state,
+      mode: 7,
+      pictureCount: count,
+      pictureSeq: count,
+      pictureWidth: 20,
+      pictureHeight: 10,
+    );
+    await report(tester, status(0, EngineState.receiving));
+    await tester.tap(find.text('TX send'));
+    await tester.pump();
+    expect(find.byKey(const Key('incoming preview')), findsNothing);
+
+    await report(tester, status(1, EngineState.receiving));
+    await tester.pump();
+    expect(controller.showSentPictures.value, isTrue);
+    expect(find.byKey(const Key('incoming preview')), findsOne);
+
+    await tester.tap(find.byKey(const Key('incoming preview')));
+    await tester.pump();
+    expect(controller.showSentPictures.value, isFalse);
+    expect(find.byKey(const Key('incoming preview')), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('a photo is edited, sent and kept', (tester) async {
     await launch(
       tester,
@@ -1768,9 +1976,7 @@ void main() {
     expect(find.byKey(const Key('composition')), findsOne);
 
     // The layout with their callsign waits for it.
-    await tester.tap(find.byTooltip('Layouts'));
-    await settle(tester);
-    await tester.tap(find.text('Report'));
+    await tester.tap(find.byKey(const ValueKey('layout Report')));
     await settle(tester);
     await tester.tap(find.byKey(const Key('send picture')));
     await tester.pump();
@@ -1798,6 +2004,9 @@ void main() {
     await tester.pump();
     expect(engine.calls, contains('picture ${320 * 256 * 4}'));
     expect(platform.pictures, ['SignalQuest_TX 320 x 256']);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('minimize sending')));
+    await settle(tester);
     engine.next = const StatusSnapshot(
       state: EngineState.transmitting,
       mode: 7,
@@ -1981,12 +2190,30 @@ void main() {
     }))!;
     await tester.runAsync(() => composer.load(bytes));
     expect(await centre(), [0x20, 0x40, 0xc0]);
-    composer.place(1, const Offset(9, 9), size);
-    // 2:1 in 5:4 can move sideways only.
-    expect(composer.pan.dy, 0);
+    // 2:1 in 5:4: the edges of the photo are 0.3 pictures outside.
+    expect(composer.photoSize(size), const Size(512, 256));
+    composer.place(1, const Offset(0.31, 0.01), size);
     expect(composer.pan.dx, closeTo(0.3, 0.001));
-    composer.place(0, Offset.zero, size);
-    expect(composer.zoom, closeTo(0.625, 0.001));
+    expect(composer.pan.dy, 0);
+    // It can be moved out, but a part stays visible.
+    composer.place(1, const Offset(9, -9), size);
+    expect(composer.pan.dx, closeTo(1.15, 0.001));
+    expect(composer.pan.dy, closeTo(-0.85, 0.001));
+    composer.setFit(PhotoFit.fit);
+    expect(composer.pan, Offset.zero);
+    expect(composer.photoSize(size), const Size(320, 160));
+    composer.place(0.5, const Offset(0.2, 0.1), size);
+    expect(composer.photoSize(size), const Size(160, 80));
+    expect(composer.pan, const Offset(0.2, 0.1));
+    composer
+      ..setFit(PhotoFit.stretch)
+      ..widen = 0.5;
+    expect(composer.photoSize(size), const Size(160, 256));
+    composer
+      ..setFit(PhotoFit.fill)
+      ..turn();
+    expect(composer.photoSize(size), const Size(320, 640));
+    composer.resetPhoto();
     composer.update(() => composer.saturation = -1);
     final grey = await centre();
     expect(grey.toSet(), hasLength(1));
@@ -2073,6 +2300,187 @@ void main() {
     await tester.enterText(find.byKey(const Key('their place')), 'Xyzzy');
     await tester.pump();
     expect(find.textContaining('neither a locator'), findsOne);
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets('CQ needs neither a photo nor another station', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myqth': 'Nis'},
+    );
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await settle(tester);
+    await tester.tap(find.text('TX send'));
+    await settle(tester);
+    expect(find.byKey(const Key('picture call')), findsOne);
+    await tester.tap(find.byKey(const ValueKey('layout CQ')));
+    await settle(tester);
+    expect(find.byKey(const Key('picture call')), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('send picture')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(engine.calls, contains('picture ${320 * 256 * 4}'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('minimize sending')));
+    await settle(tester);
+
+    // The answer asks for the callsign.
+    await tester.tap(find.byKey(const ValueKey('layout Report')));
+    await settle(tester);
+    expect(find.byKey(const Key('picture call')), findsOne);
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets('an APT picture has the shape of the photo', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'picture_width': 1.0},
+    );
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 12);
+    final photo = await png(tester, 100, 300);
+    await tester.runAsync(() => controller.composer.load(photo));
+    controller.composer.useLayout(const PictureLayout('', []));
+    await settle(tester);
+    expect(find.text('APT colour'), findsOne);
+    await tester.tap(find.text('TX send'));
+    await settle(tester);
+    // 2731 lines, two in a second.
+    expect(find.textContaining('909 × 2727, 22:49'), findsOne);
+    await tester.tap(find.byKey(const Key('picture width')));
+    await settle(tester);
+    await tester.tap(find.text('25%').last);
+    await settle(tester);
+    expect(find.textContaining('227 × 681'), findsOne);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('send picture')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    // Whole lines are sent, black beside the picture.
+    expect(engine.calls, contains('picture ${909 * 681 * 4}'));
+    final line = PictureData(
+      1,
+      2,
+      Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]),
+    ).centredIn(3).rgba;
+    expect(line.sublist(4, 8), [1, 2, 3, 4]);
+    expect(line.sublist(16, 20), [5, 6, 7, 8]);
+    expect(line.sublist(8, 16), everyElement(0));
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets('the editor fits, stretches and resizes a photo', (tester) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'mycall': 'YT1GS'});
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    final photo = await png(tester, 400, 200);
+    final composer = controller.composer;
+    await tester.runAsync(() => composer.load(photo));
+    await settle(tester);
+    await tester.tap(find.text('TX send'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('composition')));
+    await settle(tester);
+    const size = Size(320, 256);
+    await tester.tap(find.text('Fit'));
+    await settle(tester);
+    expect(composer.photoSize(size), const Size(320, 160));
+    await tester.tap(find.text('Stretch'));
+    await settle(tester);
+    expect(composer.photoSize(size), size);
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('Size'))));
+    await settle(tester);
+    expect(composer.zoom, lessThan(1));
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('a tablet shows the spectrum above the waterfall', (
+    tester,
+  ) async {
+    await launch(tester);
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 2);
+    await settle(tester);
+    expect(find.byKey(const Key('spectrum')), findsNothing);
+    for (final size in const [Size(1152, 720), Size(720, 1152)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      engine.next = StatusSnapshot(
+        state: EngineState.receiving,
+        mode: 2,
+        waterfallSeq: size.width.round(),
+      );
+      await settle(tester);
+      expect(find.byKey(const Key('spectrum')), findsOne);
+      expect(controller.spectrum.levels[305], greaterThan(0.5));
+      expect(controller.spectrum.levels[100], 0);
+    }
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('a tablet in landscape has text beside the waterfall', (
+    tester,
+  ) async {
+    await launch(tester);
+    tester.view.physicalSize = const Size(1152, 720);
+    tester.view.devicePixelRatio = 1;
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 2);
+    engine.text.add(const TextRun(TextKind.rx, 'CQ de YT1GS'));
+    await settle(tester);
+    final waterfall = tester.getRect(find.byType(WaterfallView));
+    final text = tester.getRect(find.textContaining('CQ de YT1GS'));
+    final box = tester.getRect(find.byKey(const Key('tx')));
+    expect(waterfall.right, lessThanOrEqualTo(text.left));
+    expect(waterfall.right, lessThanOrEqualTo(box.left));
+    expect(text.bottom, lessThan(box.top));
+    expect(waterfall.height, greaterThan(150));
+    expect(tester.getRect(find.text('Tune')).right, lessThan(box.left));
+
+    // The keyboard covers neither the text nor the box.
+    await tester.tap(find.byKey(const Key('tx')));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('tx'))).bottom,
+      lessThan(720 - 380),
+    );
+    tester.view.resetViewInsets();
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets('a tablet in landscape shows pictures large', (tester) async {
+    await launch(tester);
+    tester.view.physicalSize = const Size(1152, 720);
+    tester.view.devicePixelRatio = 1;
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 7);
+    await settle(tester);
+    await tester.tap(find.text('TX send'));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('layout Report')));
+    await settle(tester);
+    final picture = tester.getRect(find.byKey(const Key('composition')));
+    final waterfall = tester.getRect(find.byType(WaterfallView));
+    expect(picture.height, greaterThan(450));
+    expect(waterfall.right, lessThanOrEqualTo(picture.left));
+    expect(waterfall.height, greaterThan(150));
+
+    // The field stays visible above the keyboard.
+    await tester.tap(find.byKey(const Key('picture call')));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byKey(const Key('picture call'))).bottom,
+      lessThan(720 - 380),
+    );
+    tester.view.resetViewInsets();
     await settle(tester);
     await finish(tester);
   });
@@ -2323,6 +2731,125 @@ void main() {
     });
   });
 
+  testWidgets('the text of a contact is kept when it is logged', (
+    tester,
+  ) async {
+    await launch(tester);
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 2),
+    );
+    Future<void> hear(TextKind kind, String text) async {
+      engine.text.add(TextRun(kind, text));
+      await report(
+        tester,
+        const StatusSnapshot(state: EngineState.receiving, mode: 2),
+      );
+    }
+
+    await hear(TextKind.rx, 'CQ de Q1ABC\n');
+    await hear(TextKind.tx, 'Q1ABC de ME\n');
+    controller.logQso({...controller.qso, 'CALL': 'Q1ABC'});
+    await hear(TextKind.tx, 'QRZ?\n');
+    await hear(TextKind.rx, 'ME de Q2DEF\n');
+    controller.logQso({...controller.qso, 'CALL': 'Q2DEF'});
+
+    final [second, first] = controller.texts.list(TextGroup.contact);
+    expect(first.call, 'Q1ABC');
+    expect(first.plainText, 'CQ de Q1ABC\nQ1ABC de ME');
+    expect(second.plainText, 'QRZ?\nME de Q2DEF');
+
+    await tester.tap(find.byKey(const Key('text_tab')));
+    await settle(tester);
+    await tester.tap(find.text('Q1ABC').last);
+    await settle(tester);
+    expect(find.text('CQ de Q1ABC\n'), findsOne);
+    await tester.tap(find.byTooltip('Delete'));
+    await settle(tester);
+    await tester.tap(find.text('Delete').last);
+    await settle(tester);
+    expect(controller.texts.list(TextGroup.contact), hasLength(1));
+    // What remains is on the disk.
+    expect(
+      TextStore(controller.texts.directory).list(TextGroup.contact).single.call,
+      'Q2DEF',
+    );
+    await finish(tester);
+  });
+
+  testWidgets('radiograms are kept with their pictures', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myqth': 'Nis'},
+    );
+    StatusSnapshot status({int seq = 0, int saved = 0}) => StatusSnapshot(
+      state: EngineState.receiving,
+      mode: 10,
+      pictureCount: math.min(seq, 1),
+      pictureSeq: seq,
+      pictureWidth: 20,
+      pictureHeight: 10,
+      savedSeq: saved,
+      savedWidth: 20,
+      savedHeight: 10,
+    );
+    await report(tester, status());
+    // The end of one whose start was missed.
+    engine.text.add(const TextRun(TextKind.rx, 'lost\nde Q1ABC\n'));
+    await report(tester, status());
+    expect(controller.texts.list(TextGroup.received), isEmpty);
+    engine.text.add(
+      const TextRun(TextKind.rx, 'de Q1ABC\nHello\nSending Pic:20x10C;'),
+    );
+    await report(tester, status());
+    await report(tester, status(seq: 1));
+    await tester.runAsync(() async {
+      engine.next = status(seq: 2, saved: 1);
+      controller.poll();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    engine.text.add(const TextRun(TextKind.rx, '\nBye\nde Q1ABC\n'));
+    await report(tester, status(seq: 2, saved: 1));
+    final received = controller.texts.list(TextGroup.received).single;
+    expect(received.call, 'Q1ABC');
+    expect(received.plainText, 'Hello\n[picture]\nBye');
+
+    await tester.runAsync(() async {
+      controller.sendRadiogram('One\n${pictureMark}Two\n', [
+        OutgoingPicture(
+          PictureData(20, 10, Uint8List(20 * 10 * 4)),
+          color: true,
+          samples: 8,
+        ),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    expect(
+      controller.texts.list(TextGroup.sent).single.plainText,
+      'One\n[picture]\nTwo',
+    );
+    await finish(tester);
+  });
+
+  testWidgets('other text is kept with Save', (tester) async {
+    await launch(tester);
+    engine.text.add(const TextRun(TextKind.rx, 'A bulletin'));
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 2),
+    );
+    await tester.tap(find.byKey(const Key('save')));
+    await settle(tester);
+    expect(
+      controller.texts.list(TextGroup.received).single.plainText,
+      'A bulletin',
+    );
+    await tester.tap(find.text('Show'));
+    await settle(tester);
+    expect(find.byType(TextsPage), findsOne);
+    await finish(tester);
+  });
+
   testWidgets('pictures have a tab of their own', (tester) async {
     await launch(tester);
     expect(find.byKey(const Key('send')), findsOne);
@@ -2407,6 +2934,57 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the detector of SSTV is chosen with its modes', (tester) async {
+    await launch(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: ModePicker(
+            modes: const [
+              Mode(5, 'Scottie 1', 'SSTV'),
+              Mode(6, 'Robot 36', 'SSTV'),
+            ],
+            current: 5,
+            controller: controller,
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('sstv_detector')));
+    await settle(tester);
+    await tester.tap(find.text('PLL').last);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('sstv_differentiator')));
+    await settle(tester);
+    expect(
+      engine.calls,
+      containsAllInOrder(['sstv_detector 0.0', 'sstv_differentiator 1.0']),
+    );
+    await finish(tester);
+  });
+
+  testWidgets('auto shows the picture it recognized and its sender', (
+    tester,
+  ) async {
+    await launch(tester, prefs: {'setup_skipped': true, 'auto_mode': true});
+    controller.showSentPictures.value = true;
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 9),
+    );
+    await report(
+      tester,
+      const StatusSnapshot(state: EngineState.receiving, mode: 7),
+    );
+    expect(controller.autoMode, isFalse);
+    expect(controller.showSentPictures.value, isFalse);
+    engine.text.add(const TextRun(TextKind.callsign, 'Q1TEST'));
+    await settle(tester);
+    expect(find.text('From Q1TEST'), findsOne);
+    await finish(tester);
+  });
+
   testWidgets('a new installation has the standard look', (tester) async {
     await launch(tester);
     expect(controller.prefs.getString('look'), isNull);
@@ -2476,9 +3054,9 @@ void main() {
 
     await tester.tapAt(at(0.25));
     await tester.pump();
-    expect(engine.calls, containsAllInOrder(['cw_search 50.0', 'freq 750']));
+    expect(engine.calls, containsAllInOrder(['cw_search 50.0', 'freq 675']));
 
-    for (final (zoom, first) in [(2, 250.0), (4, 625.0), (8, 812.5)]) {
+    for (final (zoom, first) in [(2, 325.0), (4, 662.5), (8, 831.25)]) {
       await tester.tap(find.byKey(const Key('zoom')));
       await tester.pump();
       expect(find.text('$zoom×'), findsOne);
@@ -2487,7 +3065,7 @@ void main() {
     engine.calls.clear();
     await tester.tapAt(at(0.4));
     await tester.pump();
-    expect(engine.calls, ['cw_search 6.25', 'freq 963']);
+    expect(engine.calls, ['cw_search 6.25', 'freq 966']);
 
     // A frequency from elsewhere stays visible.
     engine.next = StatusSnapshot(
@@ -2499,10 +3077,33 @@ void main() {
     expect(range().contains(2900), isTrue);
     await tester.tap(find.byKey(const Key('zoom')));
     await tester.pump();
-    expect(range(), WaterfallRange.all);
+    expect(range().span, 2700);
+    expect(range().contains(2900), isTrue);
+
+    // Zooming out shows more than the modems hear, but does not tune there.
+    for (final (label, span) in [
+      ('5 kHz', 5000),
+      ('10 kHz', 10000),
+      ('20 kHz', 20000),
+    ]) {
+      await tester.tap(find.byKey(const Key('zoom out')));
+      await tester.pump();
+      expect(find.text(label), findsOne);
+      expect(range().span, span);
+    }
+    engine.calls.clear();
+    await tester.tapAt(at(0.5));
+    await tester.pump();
+    expect(engine.calls, ['cw_search 50.0', 'freq 4000']);
+    for (final span in [10000, 5000, 2700]) {
+      await tester.tap(find.byKey(const Key('zoom')));
+      await tester.pump();
+      expect(range().span, span);
+    }
 
     // Two fingers zoom without tuning.
     engine.calls.clear();
+    final middle = (range().first + range().last) / 2;
     final one = await tester.startGesture(at(0.45), pointer: 11);
     final two = await tester.startGesture(at(0.55), pointer: 12);
     for (var i = 0; i < 10; i++) {
@@ -2511,7 +3112,7 @@ void main() {
       await tester.pump();
     }
     expect(range().zoom, greaterThan(2));
-    expect((range().first + range().last) / 2, closeTo(1500, 60));
+    expect((range().first + range().last) / 2, closeTo(middle, 60));
     await two.up();
     await one.moveBy(const Offset(60, 0));
     await one.up();

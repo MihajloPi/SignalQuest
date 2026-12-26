@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 #define FD_WF_WIDTH 750  /* pixels of a row */
-#define FD_WF_HZ 3000    /* kept with 1 Hz each */
+#define FD_WF_HZ 20000   /* kept with 1 Hz each */
 #define FD_WF_HEIGHT 160 /* newest row first */
 
 typedef struct {
@@ -95,6 +95,10 @@ int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind);
  * strongest of its frequencies; the first one begins at first_hz. */
 int32_t FdGetWaterfall(uint8_t *rgba, int32_t rows, double first_hz,
                        double hz_per_pixel);
+/* The signal strength in the newest row, FD_WF_WIDTH bytes: 0 is 3 dB below the
+ * noise and 255 is 42 dB above it. The frequencies are those of the waterfall.
+ */
+void FdGetSpectrum(uint8_t *levels, double first_hz, double hz_per_pixel);
 /* 256 colors of 3 bytes, from no signal to the strongest one */
 void FdSetWaterfallColors(const uint8_t *rgb);
 /* Feld Hell: takes whole columns of *height grey bytes; returns the count */

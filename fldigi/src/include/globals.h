@@ -284,6 +284,7 @@ enum {
 #ifdef FLDIGI_HEADLESS
   MODE_SSTV,
   MODE_KGSTV,
+  MODE_APT,
 #endif
 
   MODE_EOT,  // a dummy mode used to invoke transmission of RsID-EOT code
