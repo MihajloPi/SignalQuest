@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.5 - 2026-12-26
 
 - ON AIR lights up red while transmitting; tap it to stop
 - CW: once the pitch and speed of a station are known, the last 10 seconds are
