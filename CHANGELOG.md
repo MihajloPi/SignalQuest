@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- ON AIR lights up red while transmitting; tap it to stop
+- CW: once the pitch and speed of a station are known, the last 10 seconds are
+  decoded again, so the beginning of its call is not lost
+- Bluetooth as audio input and output
+- The sound is sent also when radio control is on but not connected. A text that
+  the radio refuses to send is not lost
+- No false warning about a transmitting radio that was never connected
+
 ## 1.0.4 - 2026-12-26
 
 - Received and sent pictures have a tab of their own instead of a line in the settings

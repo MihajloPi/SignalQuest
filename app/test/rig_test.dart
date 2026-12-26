@@ -135,6 +135,17 @@ void main() {
     expect(rig.connected, isTrue);
   });
 
+  test('does not warn of a radio that was never reached', () async {
+    final daemon = await FakeDaemon.start();
+    final port = daemon.server.port;
+    await daemon.stop(); // nobody listens there now
+    final rig = await connect(port);
+    await until(() => rig.error.isNotEmpty);
+    expect(await rig.setPtt(on: true), contains('No rigctld'));
+    expect(await rig.setPtt(on: false), isNull);
+    expect(rig.error, isNot(contains('transmitting')));
+  });
+
   test('gives up on a daemon that does not answer', () async {
     final daemon = await FakeDaemon.start();
     addTearDown(daemon.stop);

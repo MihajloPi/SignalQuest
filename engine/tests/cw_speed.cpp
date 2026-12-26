@@ -5,6 +5,7 @@
 //   cw_speed <wpm, 0 = noise only> <own wpm> [noise rms / tone peak = 0.05]
 //   [match = 1] [second wpm, 0 = none] [level = 0.3]
 //   [offset from the tuned frequency in Hz = 0]
+//   [1 = the text has to be complete from the start]
 // With match the own speed follows the reported one, as in the app.
 #include <cstdio>
 #include <cstdlib>
@@ -78,7 +79,13 @@ struct Test : AudioIO, Listener {
   }
   void Write(const float *, size_t, int) {}
   void OnText(Text k, const std::string &s) {
-    if (k == Text::kRx) rx += s;
+    if (k == Text::kRx || k == Text::kCtrl) rx += s;
+  }
+  void OnTextUndo(int n) {
+    for (; n > 0 && !rx.empty(); n--) {
+      while (((unsigned char)rx.back() & 0xC0) == 0x80) rx.pop_back();
+      rx.pop_back();
+    }
   }
   void OnBandwidth(int w) { width = w; }
   void OnCwSpeed(int w) {
@@ -101,6 +108,8 @@ int main(int argc, char **argv) {
   const double second = argc > 5 ? atof(argv[5]) : 0;
   if (argc > 6) level = atof(argv[6]);
   if (argc > 7) tone += atof(argv[7]);
+
+  const bool complete = argc > 8 && atoi(argv[8]);
 
   Key(2, false);
   if (!wpm)
@@ -130,8 +139,11 @@ int main(int argc, char **argv) {
   // The app draws the width of the filter.
   const bool fits = t.width == CwFilterWidth(progdefaults.CWspeed);
   const bool ok =
-      fits && (want ? fabs(t.speed - want) <= (want < 40 ? 1 : 0.1 * want)
-                    : t.reports == 0);
+      fits &&
+      (!complete || (t.rx.find("CQ CQ CQ DE N0CALL") < 3 &&
+                     t.rx.find("QTH NEW YORK") != std::string::npos)) &&
+      (want ? fabs(t.speed - want) <= (want < 40 ? 1 : 0.1 * want)
+            : t.reports == 0);
   printf(
       "%s sent %g%s%s own %g noise %g match %d level %g tone %g width %d "
       "->%s\n     "

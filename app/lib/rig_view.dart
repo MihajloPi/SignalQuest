@@ -53,7 +53,7 @@ class RigBar extends StatelessWidget {
 
 String describeRig(Rig rig) {
   if (rig.error.isNotEmpty) return rig.error;
-  if (rig.host.isEmpty) return 'Enter the address of rigctld in Settings';
+  if (rig.host.isEmpty) return 'No radio address in Settings';
   final hz = rig.frequency;
   if (!rig.connected || hz == null) return 'Connecting to rigctld…';
   return '${megahertz(hz)} MHz  ${rig.mode}';

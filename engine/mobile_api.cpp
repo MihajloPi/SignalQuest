@@ -95,6 +95,9 @@ struct Store : headless::Listener {
                       picture, false);
     }
   }
+  void OnTextUndo(int characters) {
+    if (characters > 0) Add(6, std::to_string(characters));
+  }
   void OnStatus(const std::string &s) {
     if (!s.empty()) Add(4, s);
   }

@@ -144,6 +144,10 @@ class MainActivity : FlutterActivity() {
                     "takePicture" -> takePicture(result)
                     "pickFile" -> pickFile(call.argument("maxSize")!!, result)
                     "audioDevices" -> result.success(audioDevices())
+                    "useBluetoothMicrophone" -> {
+                        useBluetoothMicrophone(call.arguments as Boolean)
+                        result.success(null)
+                    }
                     "filesDir" -> result.success(filesDir.path)
                     "saveFile" -> saveFile(call.argument("name")!!, call.argument("bytes")!!, result)
                     "shareFile" -> shareFile(
@@ -166,6 +170,7 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         audioWatcher?.let { audioManager.unregisterAudioDeviceCallback(it) }
         audioWatcher = null
+        useBluetoothMicrophone(false)
         ReceptionService.onStopped = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -478,14 +483,49 @@ class MainActivity : FlutterActivity() {
 
     private val audioManager get() = getSystemService(AudioManager::class.java)
 
+    /** The connection for calls carries the microphone of a Bluetooth headset. */
+    private var usesBluetoothMicrophone = false
+
+    /**
+     * A headset is listed once for music and once for calls. Music sounds better, but stops while
+     * the connection for calls is open.
+     */
+    private fun rank(d: AudioDeviceInfo): Int =
+        if ((d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) == usesBluetoothMicrophone) 0 else 1
+
+    @Suppress("DEPRECATION") // before Android 12
+    private fun useBluetoothMicrophone(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Asked again whenever devices change, because the headset can connect later.
+            val headset = if (!on) null else audioManager.availableCommunicationDevices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+            val current = audioManager.communicationDevice
+            when {
+                headset != null -> if (current?.id != headset.id) {
+                    audioManager.setCommunicationDevice(headset)
+                }
+                usesBluetoothMicrophone -> audioManager.clearCommunicationDevice()
+            }
+            usesBluetoothMicrophone = headset != null
+        } else if (on != usesBluetoothMicrophone) {
+            if (on) audioManager.startBluetoothSco() else audioManager.stopBluetoothSco()
+            audioManager.isBluetoothScoOn = on
+            usesBluetoothMicrophone = on
+        }
+    }
+
     private fun audioDevices(): List<Map<String, Any>> =
-        audioManager.getDevices(AudioManager.GET_DEVICES_ALL).mapNotNull { d ->
+        audioManager.getDevices(AudioManager.GET_DEVICES_ALL).sortedBy(::rank).mapNotNull { d ->
             val port = when (d.type) {
                 AudioDeviceInfo.TYPE_BUILTIN_MIC, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "phone"
                 // A USB-C adapter without its own sound chip also counts as the jack
                 AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
                 AudioDeviceInfo.TYPE_LINE_ANALOG -> "jack"
                 AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> "bluetooth"
                 else -> return@mapNotNull null
             }
             val name = when (port) {

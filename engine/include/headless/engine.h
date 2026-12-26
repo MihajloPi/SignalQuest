@@ -54,6 +54,8 @@ class Listener {
  public:
   virtual ~Listener() {}
   virtual void OnText(Text, const std::string & /*utf8*/) {}
+  /// The last characters of kRx and kCtrl were wrong. Better ones follow.
+  virtual void OnTextUndo(int /*characters*/) {}
   virtual void OnStatus(const std::string &) {}
   virtual void OnMode(int /*mode*/) {}
   virtual void OnFrequency(double) {}

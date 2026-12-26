@@ -12,7 +12,12 @@ pass:
     git tag v1.0.0
     git push origin v1.0.0
 
-Set the visible version in `app/pubspec.yaml` first. The internal version code is
+Before that, write `docs/releases/v1.0.0.md`: what has changed for the user, with a
+few screenshots from `docs/images/`. Link them by their address at the tag, such as
+`https://raw.githubusercontent.com/MihajloPi/SignalQuest/v1.0.0/docs/images/main.png`.
+It becomes the text of the release, which is not made without it.
+
+Set the visible version in `app/pubspec.yaml` too. The internal version code is
 the number of the workflow run.
 
 ## Signing key

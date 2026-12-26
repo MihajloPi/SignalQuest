@@ -61,9 +61,15 @@ struct Bench : AudioIO, Listener {
   }
   void Write(const float *, size_t, int) {}
   void OnText(Text k, const std::string &s) {
-    if (k != Text::kRx) return;
+    if (k != Text::kRx && k != Text::kCtrl) return;
     text += s;
     Add(s.data(), s.size());
+  }
+  void OnTextUndo(int n) {
+    for (; n > 0 && !text.empty(); n--) {
+      while (((unsigned char)text.back() & 0xC0) == 0x80) text.pop_back();
+      text.pop_back();
+    }
   }
   void OnImageByte(int, unsigned char v) { Add(&v, 1); }
   void OnImageBlock(int, const unsigned char *d, int n) { Add(d, n); }

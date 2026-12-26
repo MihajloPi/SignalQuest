@@ -227,6 +227,11 @@ class FakePlatform extends Platform {
       reception.add('picture');
 
   void Function()? plugged;
+  bool bluetoothMicrophone = false;
+  @override
+  Future<void> useBluetoothMicrophone({required bool on}) async =>
+      bluetoothMicrophone = on;
+
   static const builtIn = [
     AudioDevice(1, AudioPort.phone, 'mic', input: true),
     AudioDevice(2, AudioPort.phone, 'speaker', input: false),
@@ -771,6 +776,99 @@ void main() {
     await settle(tester);
     expect(find.text('Audio output: nothing is connected to USB-C'), findsOne);
     await finish(tester);
+  });
+
+  testWidgets('ON AIR lights up while transmitting and stops it', (
+    tester,
+  ) async {
+    await launch(tester);
+    OnAirLamp lamp() => tester.widget(find.byType(OnAirLamp));
+    expect(lamp().on, isFalse);
+    await tester.tap(find.byKey(const Key('on air')));
+    expect(engine.calls, isNot(contains('rx true')));
+    for (final state in [EngineState.transmitting, EngineState.tuning]) {
+      engine.next = StatusSnapshot(state: state, mode: 1, outputOk: true);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(lamp().on, isTrue);
+    }
+    await tester.tap(find.byKey(const Key('on air')));
+    expect(engine.calls, contains('rx true'));
+    engine.next = const StatusSnapshot(state: EngineState.receiving, mode: 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(lamp().on, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('better decoded text replaces the last characters', (
+    tester,
+  ) async {
+    await launch(tester);
+    String shown() => controller.log.map((e) => e.text).join('|');
+    Future<void> hear(List<TextRun> runs) async {
+      engine.text.addAll(runs);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+    }
+
+    await hear(const [
+      TextRun(TextKind.tx, 'HI'),
+      TextRun(TextKind.rx, 'OLD É'),
+      TextRun(TextKind.control, '<AR>'),
+      TextRun(TextKind.rx, ' NST'),
+    ]);
+    await hear(const [
+      TextRun(TextKind.undo, '10'),
+      TextRun(TextKind.rx, 'CQ TEST'),
+    ]);
+    expect(shown(), 'HI|OLDCQ TEST');
+    // Never more than was received since the last transmission
+    await hear(const [
+      TextRun(TextKind.undo, '99'),
+      TextRun(TextKind.rx, 'CQ'),
+    ]);
+    expect(shown(), 'HI|CQ');
+    await finish(tester);
+  });
+
+  testWidgets('a Bluetooth headset is used when chosen', (tester) async {
+    await launch(tester);
+    platform.devices = const [
+      ...FakePlatform.builtIn,
+      AudioDevice(11, AudioPort.bluetooth, 'Headset', input: true),
+      AudioDevice(12, AudioPort.bluetooth, 'Headset', input: false),
+    ];
+    platform.plugged!();
+    await tester.pump();
+    // Automatic does not send into headphones by surprise.
+    expect(engine.calls.last, 'audio 1 2');
+    controller.setAudioPort(AudioPort.bluetooth, input: false);
+    await tester.pump();
+    expect(engine.calls.last, 'audio 1 12');
+    expect(platform.bluetoothMicrophone, isFalse);
+    controller.setAudioPort(AudioPort.bluetooth, input: true);
+    await tester.pump();
+    expect(engine.calls.last, 'audio 11 12');
+    expect(platform.bluetoothMicrophone, isTrue);
+    // Switched off: works like Automatic until it is back
+    final connected = platform.devices;
+    platform.devices = FakePlatform.builtIn;
+    platform.plugged!();
+    await tester.pump();
+    expect(engine.calls.last, 'audio 1 2');
+    expect(controller.missingPort(input: false), isNull);
+    platform.devices = connected;
+    platform.plugged!();
+    await tester.pump();
+    expect(engine.calls.last, 'audio 11 12');
+    controller.setAudioPort(AudioPort.phone, input: true);
+    await tester.pump();
+    expect(platform.bluetoothMicrophone, isFalse);
+    controller.setAudioPort(AudioPort.bluetooth, input: true);
+    await tester.pump();
+    await finish(tester);
+    expect(platform.bluetoothMicrophone, isFalse);
   });
 
   testWidgets('CW speed follows the other station unless set by hand', (
@@ -2088,6 +2186,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(calls(), ['ptt true', 'ptt false']);
       expect(find.text('Not sent. The radio refused'), findsOne);
+      await finish(tester);
+    });
+
+    testWidgets('a text that was not sent comes back', (tester) async {
+      await begin(tester);
+      rig.failure = 'The radio refused';
+      await tester.enterText(find.byKey(const Key('tx')), 'hello');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('send')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('hello'), findsOne);
+      await finish(tester);
+    });
+
+    testWidgets('without it the phone plays the sound at once', (tester) async {
+      await begin(tester);
+      rig.lose();
+      unawaited(controller.transmit('test'));
+      expect(calls(), ['tx test']);
       await finish(tester);
     });
 

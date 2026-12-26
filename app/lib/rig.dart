@@ -81,6 +81,9 @@ class Rig extends ChangeNotifier {
   /// Whether to switch the radio to transmit through rigctld.
   late bool controlsPtt = prefs.getBool('rig_ptt') ?? true;
 
+  /// Whether there is a radio that has to transmit before the sound starts.
+  bool get switchesRadio => enabled && controlsPtt && connected;
+
   /// In Hz; null if unknown.
   int? frequency;
   String mode = '';
@@ -264,6 +267,10 @@ class Rig extends ChangeNotifier {
   /// Switches between receiving and transmitting. Returns why it failed, or
   /// null. A failure to stop is tried again once the connection is back.
   Future<String?> setPtt({required bool on}) async {
+    if (on && !connected) {
+      return error.isEmpty ? 'rigctld is not connected' : error;
+    }
+    if (!on && !_keyed) return null;
     if (on) _keyed = true; // even if the answer gets lost
     try {
       await _command('set_ptt', on ? '1' : '0');

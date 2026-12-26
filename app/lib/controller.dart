@@ -118,21 +118,26 @@ class Controller extends ChangeNotifier {
   bool _keyedStarted = false;
   int _keyedPolls = 0;
 
+  /// A signal is being sent, or the radio is switched to transmit.
+  bool get onAir => transmitting || _keyed;
+
   /// Why the radio did not transmit, or empty.
   String rigError = '';
 
   /// Calls [send] once the radio transmits, so that nothing is cut off.
-  /// Without a radio to switch it does so at once.
-  void _onAir(void Function() send) {
-    if (inBackground || _keying) return;
-    if (!rig.enabled || !rig.controlsPtt || transmitting || _keyed) {
+  /// Without a connected radio it does so at once, and the phone plays it.
+  /// Returns whether it was called.
+  Future<bool> _onAir(void Function() send) {
+    if (inBackground || _keying) return Future.value(false);
+    if (!rig.switchesRadio || transmitting || _keyed) {
+      rigError = '';
       send();
-      return;
+      return Future.value(true);
     }
-    unawaited(_keyAndSend(send));
+    return _keyAndSend(send);
   }
 
-  Future<void> _keyAndSend(void Function() send) async {
+  Future<bool> _keyAndSend(void Function() send) async {
     _keying = true;
     rigError = '';
     final error = await rig.setPtt(on: true);
@@ -143,13 +148,16 @@ class Controller extends ChangeNotifier {
       if (error != null) rigError = 'Not sent. $error';
       await rig.setPtt(on: false);
       if (_started) notifyListeners();
-      return;
+      return false;
     }
     _keyed = true;
     _keyedStarted = false;
     _keyedPolls = 0;
     send();
+    return true;
   }
+
+  static const _bluetoothDelay = Duration(milliseconds: 400);
 
   /// Switches the radio back when the sound has ended or did not start.
   void _followRig() {
@@ -158,7 +166,15 @@ class Controller extends ChangeNotifier {
       _keyedStarted = true;
     } else if (_keyedStarted || ++_keyedPolls >= _maxUnstartedPolls) {
       _keyed = false;
-      unawaited(rig.setPtt(on: false));
+      final bluetooth = audioDevice(input: false)?.port == AudioPort.bluetooth;
+      if (!bluetooth) {
+        unawaited(rig.setPtt(on: false));
+        return;
+      }
+      // The last sound is still on its way.
+      Timer(_bluetoothDelay, () {
+        if (!_keyed && !_keying) unawaited(rig.setPtt(on: false));
+      });
     }
   }
 
@@ -494,6 +510,9 @@ class Controller extends ChangeNotifier {
     }
     _keying = _keyed = false;
     unawaited(rig.stop());
+    if (inputPort == AudioPort.bluetooth) {
+      unawaited(platform.useBluetoothMicrophone(on: false));
+    }
     _started = false;
   }
 
@@ -677,7 +696,27 @@ class Controller extends ChangeNotifier {
   Object get _receivedState =>
       (log.isEmpty, _fileProgress, _incomingState, requestedParts, message);
 
+  /// Removes received text that the engine has decoded better in the meantime.
+  void _undoText(int count) {
+    _recentText = '';
+    while (count > 0 && log.isNotEmpty) {
+      final entry = log.last;
+      if (entry.picture != null || entry.kind == TextKind.tx) return;
+      final runes = entry.text.runes.toList();
+      if (runes.length > count) {
+        entry.text = String.fromCharCodes(runes, 0, runes.length - count);
+        return;
+      }
+      count -= runes.length;
+      log.removeLast();
+    }
+  }
+
   void _append(TextRun run) {
+    if (run.kind == TextKind.undo) {
+      _undoText(int.parse(run.text));
+      return;
+    }
     if (run.kind == TextKind.rx) _receiveFiles(run.text);
     if (run.kind == TextKind.tx && outgoing != null) {
       // The text of a file would only push other text out of the log.
@@ -1260,20 +1299,32 @@ class Controller extends ChangeNotifier {
   AudioPort _savedPort(String key) =>
       AudioPort.values.asNameMap()[prefs.getString(key)] ?? AudioPort.auto;
 
-  AudioDevice? audioDevice({required bool input}) =>
-      findDevice(audioDevices, input ? inputPort : outputPort, input: input);
+  /// Without a connected headset, Bluetooth works like Automatic.
+  AudioDevice? audioDevice({required bool input}) {
+    final port = input ? inputPort : outputPort;
+    return findDevice(audioDevices, port, input: input) ??
+        (port == AudioPort.bluetooth
+            ? findDevice(audioDevices, AudioPort.auto, input: input)
+            : null);
+  }
 
-  /// Automatic leaves it to Android when no known device is found; a chosen
-  /// connector is never replaced by another one.
+  /// Automatic leaves it to Android when no known device is found. A chosen
+  /// cable is never replaced by another connector.
   int _deviceId({required bool input}) =>
       audioDevice(input: input)?.id ??
-      ((input ? inputPort : outputPort) == AudioPort.auto ? 0 : -1);
+      switch (input ? inputPort : outputPort) {
+        AudioPort.auto || AudioPort.bluetooth => 0,
+        _ => -1,
+      };
 
   /// The chosen connector that has nothing plugged in, if any.
   AudioPort? missingPort({required bool input}) =>
       _deviceId(input: input) < 0 ? (input ? inputPort : outputPort) : null;
 
   Future<void> refreshAudioDevices() async {
+    await platform.useBluetoothMicrophone(
+      on: _started && inputPort == AudioPort.bluetooth,
+    );
     audioDevices = await platform.audioDevices();
     _applyAudio();
   }
@@ -1286,6 +1337,8 @@ class Controller extends ChangeNotifier {
     }
     prefs.setString(input ? 'audio_in' : 'audio_out', port.name);
     _applyAudio();
+    // The other way of a headset may have to be used now.
+    unawaited(refreshAudioDevices());
   }
 
   void _applyAudio() {
@@ -1295,9 +1348,9 @@ class Controller extends ChangeNotifier {
 
   /// Sends [text]. Details saved by older versions, or read from a logbook
   /// file, may still hold other characters, so they are removed here.
-  void transmit(String text) {
-    _onAir(() => engine.transmit(ascii(text), end: true));
-  }
+  /// Returns false if the radio did not transmit.
+  Future<bool> transmit(String text) =>
+      _onAir(() => engine.transmit(ascii(text), end: true));
 
   Expansion expand(String template, {String weather = ''}) {
     final now = DateTime.now().toUtc();

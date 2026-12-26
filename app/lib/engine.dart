@@ -56,6 +56,9 @@ enum TextKind {
 
   /// The callsign of the station that sends a picture.
   callsign,
+
+  /// How many of the last received characters the next text replaces.
+  undo,
 }
 
 class Mode {

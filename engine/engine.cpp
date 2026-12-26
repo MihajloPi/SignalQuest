@@ -23,6 +23,7 @@
 #include "contestia.h"
 #include "cw.h"
 #include "cw_afc.h"
+#include "cw_memory.h"
 #include "cw_speed.h"
 #include "dominoex.h"
 #include "feld.h"
@@ -206,6 +207,8 @@ static std::deque<std::string> tx_text;
 static bool tx_end = false;
 static OutputEncoder tx_encoder;
 static CharsetDistiller rx_chars, echo_chars;
+static CwMemory cw_memory;
+static void Emit(CharsetDistiller &d, unsigned int c, Text kind);
 static std::deque<RadiogramPicture> tx_pictures;
 static time_t tx_last_activity = 0;
 
@@ -462,6 +465,7 @@ static void ApplyPendingMode() {
   active_modem->rx_init();
   rx_chars.reset();
   ForgetCwSpeed();
+  cw_memory.Reset();
   Tuned();
   mode_id = id;
   listener->OnMode(id);
@@ -517,9 +521,45 @@ static void TuneCw(const double *buf, size_t n, int rate) {
   if (found == now) return;
   active_modem->set_freq(found);
   cw_afc.Accept(active_modem->get_freq());
+  cw_memory.LearnAgain();
 }
 
 void SetCwSearch(double hz) { cw_afc.SetRange(hz); }
+
+struct CwText {
+  unsigned int data;
+  int style;
+};
+// Takes the text of the decoder while remembered sound is decoded.
+static std::vector<CwText> *cw_capture = 0;
+
+/// Decodes the last seconds again, now that the decoder knows the station.
+static void DecodeCwAgain(int rate) {
+  std::vector<CwText> text;
+  cw_capture = &text;
+  // Silence ends the character that is being received; it comes again.
+  dsp::Buffer silence(SCBLOCKSIZE, 0.0);
+  const double pause = 9.6 / std::max(5.0, cw_tracked);
+  for (double t = 0; t < pause; t += (double)SCBLOCKSIZE / rate)
+    active_modem->rx_process(silence.data(), SCBLOCKSIZE);
+  text.clear();
+  size_t taken = 0;
+  const int replaced =
+      cw_memory.Replay(SCBLOCKSIZE, [&](const double *samples, size_t size) {
+        active_modem->rx_process(samples, size);
+        for (; taken < text.size(); taken++)
+          cw_memory.AddAgain(text[taken].data,
+                             text[taken].style == FTextBase::RECV);
+      });
+  cw_capture = 0;
+  if (replaced < 0) return;
+
+  listener->OnTextUndo(replaced);
+  rx_chars.reset();
+  for (const CwText &c : text)
+    Emit(rx_chars, c.data & 0xFF,
+         c.style == FTextBase::RECV ? Text::kRx : Text::kCtrl);
+}
 
 static void receive_block() {
   static float fbuf[SCBLOCKSIZE];
@@ -542,8 +582,17 @@ static void receive_block() {
     listener->OnSnr(snr_meter.Add(wf->spectrum(), wf->Carrier() - half,
                                   wf->Carrier() + half));
   }
-  if (active_modem->get_mode() == MODE_CW) TuneCw(buf, n, rate);
+  const bool cw = active_modem->get_mode() == MODE_CW;
+  if (cw) {
+    TuneCw(buf, n, rate);
+    cw_memory.AddSamples(buf, n, rate);
+    // The decoder starts anew at another speed of its own.
+    static int own_speed = 0;
+    if (own_speed != (int)progdefaults.CWspeed) cw_memory.LearnAgain();
+    own_speed = progdefaults.CWspeed;
+  }
   active_modem->rx_process(buf, n);
+  if (cw && cw_memory.TakeDue()) DecodeCwAgain(rate);
   if (watch_pictures) {
     const int mode = active_modem->get_mode();
     picture_watch.Listen(fbuf, n, rate, mode != MODE_SSTV, mode != MODE_KGSTV);
@@ -568,6 +617,7 @@ static void LeaveTransmit() {
   wf->reset();
   snr_meter.Reset();
   active_modem->rx_init();
+  cw_memory.Reset();
   picture_watch.Reset();
 }
 
@@ -739,6 +789,11 @@ void SetMode(int m, int freq) {
 void SetFrequency(double f) {
   Post([=] {
     if (active_modem) {
+      // A small step corrects the tuning to the same station.
+      if (std::fabs(f - active_modem->get_freq()) > 50)
+        cw_memory.ForgetText();
+      else
+        cw_memory.LearnAgain();
       active_modem->set_freq(f);
       Tuned();
       ForgetCwSpeed();
@@ -906,12 +961,19 @@ int get_secondary_char() {
 }
 
 void put_rx_char(unsigned int data, int style) {
+  if (cw_capture) {
+    cw_capture->push_back({data, style});
+    return;
+  }
   Emit(rx_chars, data & 0xFF,
        style == FTextBase::RECV ? Text::kRx : Text::kCtrl);
   // Prosigns arrive as control text, e.g. "<BT>"
-  if (style == FTextBase::RECV && active_modem &&
-      active_modem->get_mode() == MODE_CW && trx_state == STATE_RX)
-    ReportCwSpeed(cw_speed.Add(data, cw_tracked));
+  if (!active_modem || active_modem->get_mode() != MODE_CW ||
+      trx_state != STATE_RX)
+    return;
+  const bool plain = style == FTextBase::RECV;
+  if (plain) ReportCwSpeed(cw_speed.Add(data, cw_tracked));
+  cw_memory.AddText(data, plain, cw_tracked);
 }
 void put_echo_char(unsigned int data, int) {
   Emit(echo_chars, data & 0xFF, Text::kTx);

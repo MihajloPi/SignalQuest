@@ -86,8 +86,9 @@ int32_t FdSetOption(const char *name, double value);
 
 void FdGetStatus(FdStatus *out);
 /* Next run of text of one kind: 0 rx, 1 tx echo, 2 control, 3 secondary,
- * 4 status message. Returns its length, 0 if there is none. Never splits a
- * UTF-8 sequence. */
+ * 4 status message, 5 callsign, 6 the number of the last characters of kinds 0
+ * and 2 that better ones will replace. Returns its length, 0 if there is none.
+ * Never splits a UTF-8 sequence. */
 int32_t FdReadText(uint8_t *buf, int32_t size, int32_t *kind);
 /* The newest rows, up to FD_WF_HEIGHT, each of FD_WF_WIDTH * 4 bytes. Returns
  * waterfall_seq, which counts all rows, for exactly these rows. A pixel is the

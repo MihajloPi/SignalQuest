@@ -70,6 +70,8 @@ class _SettingsPageState extends State<SettingsPage> {
       subtitle: Text(
         device == null
             ? (port == AudioPort.auto ? 'Chosen by Android' : 'Not connected')
+            : port == AudioPort.bluetooth && device.port != port
+            ? 'Bluetooth is not connected. Using ${device.name}'
             : 'Using ${device.name}',
       ),
       trailing: DropdownButton<AudioPort>(

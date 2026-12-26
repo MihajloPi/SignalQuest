@@ -69,6 +69,19 @@ three rounds in turns:
 It received the same characters. The numbers are not those of the table above,
 which was measured with 20 s of signal.
 
+## Decoding the beginning again in CW
+
+The app keeps the last 10 s of sound and decodes them again when it has learned the
+speed of a station (`cw_memory.h`). The same phone, 60 s of Morse code at 28 WPM,
+measured on 26 December 2026, median of three rounds in turns:
+
+| CW | 1.0.4 | With the memory |
+| --- | ---: | ---: |
+| Processor time, ms per second of signal | 7.4 | 7.5 |
+| Memory, MB | 18 | 19 |
+
+1.0.4 lost the first letters ("NST DE" instead of "CQ TEST DE").
+
 ## The whole app
 
 The app on the same phone, screen on, receiving MFSK-32 from the microphone. The

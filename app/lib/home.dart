@@ -74,11 +74,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _send() {
-    if (_tx.text.isEmpty) return;
-    c.transmit('${_tx.text}\n');
+  Future<void> _send() async {
+    final text = _tx.text;
+    if (text.isEmpty) return;
     _tx.clear();
     c.composing = false;
+    final sent = await c.transmit('$text\n');
+    // Not lost if the radio did not transmit.
+    if (!sent && mounted && _tx.text.isEmpty) _tx.text = text;
   }
 
   void _showReceivedFile() {
@@ -709,9 +712,76 @@ class _Meters extends StatelessWidget {
                   onSelected: (_) => controller.setOption('reverse', 0),
                 ),
               ],
+              OnAirLamp(
+                on: controller.onAir,
+                onStop: controller.stopTransmitting,
+              ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shines red while transmitting; a tap then stops it. Dark while receiving.
+class OnAirLamp extends StatelessWidget {
+  const OnAirLamp({super.key, required this.on, required this.onStop});
+  final bool on;
+  final VoidCallback onStop;
+
+  static const _lit = Color(0xffe00000);
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface;
+    final shape = BorderRadius.circular(6);
+    return Semantics(
+      label: on ? 'On air, tap to stop' : 'Not on air',
+      button: on,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: on ? 'Stop transmitting' : 'Lights up while transmitting',
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          decoration: BoxDecoration(
+            color: on
+                ? _lit
+                : Color.alphaBlend(
+                    _lit.withValues(alpha: 0.12),
+                    Theme.of(context).colorScheme.surface,
+                  ),
+            borderRadius: shape,
+            border: Border.all(
+              color: on ? const Color(0xffff8a80) : _lit.withValues(alpha: 0.3),
+            ),
+            boxShadow: [if (on) const BoxShadow(color: _lit, blurRadius: 12)],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const Key('on air'),
+              borderRadius: shape,
+              onTap: on ? onStop : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
+                child: Text(
+                  'ON AIR',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
+                    color: on ? Colors.white : muted.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

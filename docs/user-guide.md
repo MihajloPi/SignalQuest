@@ -16,13 +16,17 @@ Allow the microphone when Android asks. Everything received comes through it.
 | None | Put the phone next to the speaker of the radio. Good for a first try. |
 | Headphone jack | Use a cable for a phone headset (4 contacts) and an attenuator to the radio. |
 | USB-C | Use a USB audio interface or an interface with built-in sound card. |
+| Bluetooth | Use an adapter or headset. Good for listening and for robust modes; its compression can disturb fast modes and pictures. The microphone of a headset is made for speech and can filter out radio signals, so it is rarely good for receiving. While nothing is connected, the app works as with Automatic. |
 
-Choose the input and output in **Settings > Audio**. The app cannot key the
-transmitter: turn on VOX in the radio or the interface.
+Choose the input and output in **Settings > Audio**. To switch
+the radio to transmit, turn on VOX in the radio or the interface, or see
+[Controlling the radio](#controlling-the-radio).
 
 Set the level with **Settings > Transmit level**. Start low and raise it until
 the radio shows full power without ALC action. Too much audio makes a wide,
 distorted signal. **Tune** sends a steady tone for this.
+
+**ON AIR** on the main screen lights up red while the app transmits. Tap it to stop.
 
 Turn off sounds and notifications on the phone, or they go on the air too.
 
@@ -106,6 +110,12 @@ Change macros in **Settings > Macros**. These tags are replaced when sending:
 Buttons on the main screen change the speed from 5 to 60 WPM. With **Match** on,
 the app measures the speed of the received station and sends at the same speed.
 
+### The beginning of a CW transmission
+
+The app needs a few characters to learn the pitch and speed of a station, so the
+first ones are often wrong. It keeps the last 10 seconds of sound in memory. When it
+has learned them, it decodes that sound again and corrects the text on the screen.
+
 ### CW filter
 
 The receive filter fits the speed: 40 Hz up to 27 WPM, then 1.5 Hz for each WPM.
@@ -147,7 +157,8 @@ it to transmit, through **rigctld** of [Hamlib](https://hamlib.github.io).
 3. The frequency appears under the waterfall. Tap it to change it. New contacts
    in the logbook get this frequency.
 
-The radio transmits before the sound starts and receives again after it ends. If
+While rigctld is not connected, the phone plays the sound without waiting for the
+radio. Otherwise the radio transmits before the sound starts and receives again after it ends. If
 the connection breaks, sending stops, but the radio cannot be told to: set the
 time-out timer in the radio. SignalQuest ends the transmission when it is
 connected again. Turn off **Switch to transmit** if you use VOX.

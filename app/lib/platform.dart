@@ -13,7 +13,8 @@ enum AudioPort {
   auto('Automatic'),
   phone('Phone'),
   jack('Headphone jack'),
-  usb('USB-C');
+  usb('USB-C'),
+  bluetooth('Bluetooth');
 
   const AudioPort(this.label);
   final String label;
@@ -110,6 +111,11 @@ class Platform {
 
   Future<void> notifyPicture(String text, Uint8List png) =>
       _channel.invokeMethod('notifyPicture', {'text': text, 'png': png});
+
+  /// Opens or closes the connection that carries the microphone of a Bluetooth
+  /// headset. It changes which devices [audioDevices] lists first.
+  Future<void> useBluetoothMicrophone({required bool on}) =>
+      _channel.invokeMethod('useBluetoothMicrophone', on);
 
   Future<List<AudioDevice>> audioDevices() async {
     final list =
