@@ -1,7 +1,8 @@
 City names and positions: GeoNames (https://www.geonames.org), licensed under
 Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
 Changed: districts and former places left out, names converted to ASCII,
-positions rounded.
+positions rounded. Countries, states and counties of places are from the same
+source, with postal codes for states of the USA, Canada and Australia.
 
 World map: Natural Earth (https://www.naturalearthdata.com), public domain.
 

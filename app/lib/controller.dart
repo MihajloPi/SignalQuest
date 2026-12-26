@@ -1034,6 +1034,12 @@ class Controller extends ChangeNotifier {
   Future<Cities> cities() =>
       _cities ??= rootBundle.loadString('assets/cities.tsv').then(Cities.parse);
 
+  Future<Regions>? _regions;
+  Future<Regions> regions() => _regions ??= () async {
+    final names = await rootBundle.loadString('assets/regions.txt');
+    return Regions(names, await rootBundle.load('assets/places.bin'));
+  }();
+
   Future<WorldOutline>? _world;
   Future<WorldOutline> world() => _world ??= rootBundle
       .loadString('assets/world.txt')
@@ -1232,6 +1238,7 @@ class Controller extends ChangeNotifier {
       'QSO_DATE_OFF': adifDate(now),
       'TIME_OFF': adifTime(now),
       for (final f in stationFields) f.adif: station[f.key]!,
+      'MY_CNTY': adifCounty(station),
       'TX_PWR': power,
     });
     logbook.save();

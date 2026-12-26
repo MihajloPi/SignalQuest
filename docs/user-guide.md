@@ -198,7 +198,10 @@ or coded messages that hide their meaning. The format is
 
 **Settings > Find my location** gives the position from the mobile network first,
 then from satellites when they are received. **Use** fills in your locator and the
-nearest town. The **Sky** page shows satellites and turns with the phone; the
+nearest town, and your country, state and county. These come from the nearest of
+235,000 places stored in the app, so they work without internet, but check them
+near a border. **QTH from locator** does the same for a locator of 6 characters.
+The **Sky** page shows satellites and turns with the phone; the
 **Signals** page shows their strength. The filter chooses the systems.
 
 The map, on the main screen and in the logbook, draws the line to the other

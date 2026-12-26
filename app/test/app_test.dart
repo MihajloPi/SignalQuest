@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:math' show Random;
 import 'dart:ui' as ui;
 
@@ -14,6 +15,7 @@ import 'package:signalquest/file_transfer.dart';
 import 'package:signalquest/home.dart';
 import 'package:signalquest/licenses.dart';
 import 'package:signalquest/logbook.dart';
+import 'package:signalquest/station.dart';
 import 'package:signalquest/storm.dart';
 import 'package:signalquest/weather.dart';
 import 'package:signalquest/weather_sheet.dart';
@@ -819,6 +821,73 @@ void main() {
     );
   });
 
+  test('positions have a country, state and county', () {
+    final regions = Regions(
+      File('assets/regions.txt').readAsStringSync(),
+      ByteData.sublistView(File('assets/places.bin').readAsBytesSync()),
+    );
+    String at(double latitude, double longitude) =>
+        regions.at(GeoPoint(latitude, longitude))?.description ?? '';
+    expect(at(43.32, 21.90), 'Nisava, Central Serbia, Serbia');
+    expect(at(25.774, -80.194), 'Miami-Dade, FL, United States');
+    expect(at(49.283, -123.121), contains('BC, Canada'));
+    expect(at(-33.868, 151.207), contains('NSW, Australia'));
+    expect(at(48.137, 11.575), contains('Bavaria, Germany'));
+    expect(at(30, -40), ''); // the Atlantic
+    // At the date line and the poles.
+    expect(at(-16.80, 179.99), contains('Fiji'));
+    expect(at(-16.80, -179.99), contains('Fiji'));
+    expect(at(90, 0), '');
+    expect(at(-90, 0), '');
+
+    // The same as going through all places.
+    final random = math.Random(1);
+    final data = ByteData.sublistView(
+      File('assets/places.bin').readAsBytesSync(),
+    );
+    final names = File('assets/regions.txt').readAsLinesSync();
+    for (var n = 0; n < 40; n++) {
+      final p = GeoPoint(
+        random.nextDouble() * 120 - 50,
+        random.nextDouble() * 360 - 180,
+      );
+      var best = -1;
+      var bestKm = Regions.maxKm;
+      for (var i = 0; i < data.lengthInBytes; i += 6) {
+        final km = distanceKm(
+          p,
+          GeoPoint(
+            data.getInt16(i, Endian.little) * 90 / 32767,
+            data.getInt16(i + 2, Endian.little) * 180 / 32767,
+          ),
+        );
+        if (km < bestKm) {
+          bestKm = km;
+          best = data.getUint16(i + 4, Endian.little);
+        }
+      }
+      final region = regions.at(p);
+      expect(
+        region == null
+            ? null
+            : [region.country, region.state, region.county].join('\t'),
+        best < 0 ? null : names[best],
+      );
+    }
+  });
+
+  test('a county in the logbook has its state in the USA', () {
+    String county(String country, String state, String county) => adifCounty({
+      'mycountry': country,
+      'mystate': state,
+      'mycounty': county,
+    });
+    expect(county('United States', 'FL', 'Miami-Dade'), 'FL,Miami-Dade');
+    expect(county('United States', 'FL', 'FL,Miami-Dade'), 'FL,Miami-Dade');
+    expect(county('United States', 'FL', ''), '');
+    expect(county('Serbia', 'Central Serbia', 'Nisava'), 'Nisava');
+  });
+
   test('the place is sent in the chosen form', () {
     const template = 'QTH <MYQTH>\nLoc <MYLOC>\nk';
     String send(QthStyle style, String name, String locator) {
@@ -1165,6 +1234,10 @@ void main() {
 
   testWidgets('a found position fills in the station', (tester) async {
     await launch(tester);
+    await tester.runAsync(() async {
+      await controller.cities();
+      await controller.regions();
+    });
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
     await tester.scrollUntilVisible(
@@ -1217,9 +1290,22 @@ void main() {
     expect(controller.prefs.getStringList('hidden_satellites'), ['gps']);
     await tester.tap(find.text('Position'));
     await settle(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+    expect(find.text('Nisava, Central Serbia, Serbia'), findsOne);
+    controller.setStation('mycounty', 'Elsewhere');
     await tester.tap(find.text('Use'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
     await settle(tester);
     expect(controller.station['myloc'], 'KN03wh');
+    expect(controller.station['myqth'], endsWith('Nis'));
+    expect(controller.station['mycountry'], 'Serbia');
+    expect(controller.station['mystate'], 'Central Serbia');
+    expect(controller.station['mycounty'], 'Nisava');
     await finish(tester);
   });
 

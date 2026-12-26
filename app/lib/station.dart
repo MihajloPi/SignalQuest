@@ -84,6 +84,23 @@ const stationFields = [
   StationField('mycounty', 'County / region', '<MYCOUNTY>', 'MY_CNTY'),
 ];
 
+/// ADIF wants the state before a county of the United States: "FL,Miami-Dade".
+String adifCounty(Map<String, String> station) {
+  final county = station['mycounty']!.trim(),
+      state = station['mystate']!.trim();
+  final american = const {
+    'united states',
+    'united states of america',
+    'usa',
+  }.contains(station['mycountry']!.trim().toLowerCase());
+  return american &&
+          county.isNotEmpty &&
+          !county.contains(',') &&
+          RegExp(r'^[A-Z]{2}$').hasMatch(state)
+      ? '$state,$county'
+      : county;
+}
+
 /// A callsign has letters and at least one digit, and may have / parts.
 bool looksLikeCallsign(String s) =>
     RegExp(r'^[A-Z0-9/]{3,}$').hasMatch(s) &&

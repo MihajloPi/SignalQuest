@@ -12,9 +12,12 @@ import 'satellite_view.dart';
 
 /// What the user chose on [PositionPage].
 class ChosenPosition {
-  const ChosenPosition(this.locator, this.description);
+  const ChosenPosition(this.locator, this.description, this.region);
   final String locator;
   final String description;
+
+  /// Null if it is unknown.
+  final Region? region;
 }
 
 /// Compares the network and the satellite position, and shows the satellites.
@@ -34,6 +37,7 @@ class _PositionPageState extends State<PositionPage>
   PositioningState _state = const PositioningState();
   StreamSubscription<Map<Object?, Object?>>? _subscription;
   Cities? _cities;
+  Regions? _regions;
   bool _denied = false;
 
   /// When the receiver was started, and how long the first fix took.
@@ -53,6 +57,9 @@ class _PositionPageState extends State<PositionPage>
     WidgetsBinding.instance.addObserver(this);
     widget.controller.cities().then((cities) {
       if (mounted) setState(() => _cities = cities);
+    });
+    widget.controller.regions().then((regions) {
+      if (mounted) setState(() => _regions = regions);
     });
     _start();
   }
@@ -99,10 +106,20 @@ class _PositionPageState extends State<PositionPage>
     ]);
   }
 
-  void _use(PositionFix fix) => Navigator.pop(
-    context,
-    ChosenPosition(maidenhead(fix.point), _cities?.describe(fix.point) ?? ''),
-  );
+  Future<void> _use(PositionFix fix) async {
+    // The lists may still be loading.
+    final cities = await widget.controller.cities();
+    final regions = await widget.controller.regions();
+    if (!mounted) return;
+    Navigator.pop(
+      context,
+      ChosenPosition(
+        maidenhead(fix.point),
+        cities.describe(fix.point),
+        regions.at(fix.point),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +236,8 @@ class _PositionPageState extends State<PositionPage>
                     ),
                     if (_cities case final cities?)
                       Text(cities.describe(fix.point)),
+                    if (_regions?.at(fix.point) case final region?)
+                      Text(region.description),
                     Text(
                       '${_coordinates(fix.point)}  '
                       '±${fix.accuracy.round()} m'

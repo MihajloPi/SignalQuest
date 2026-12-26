@@ -1,7 +1,7 @@
 name: signalquest
 description: "SignalQuest: digital modes for amateur radio on Android, based on fldigi."
 publish_to: 'none'
-version: 1.0.3+1
+version: 1.0.4+1
 
 environment:
   sdk: ^3.14.4
@@ -22,6 +22,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/cities.tsv
+    - assets/places.bin
+    - assets/regions.txt
     - assets/world.txt
     - assets/brand/logo.png
     - assets/licenses/

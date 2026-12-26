@@ -54,12 +54,25 @@ class _StationFormState extends State<StationForm> {
     if (chosen == null || !mounted) return;
     _set('myloc', chosen.locator);
     if (chosen.description.isNotEmpty) _set('myqth', chosen.description);
+    _setRegion(chosen.region);
+  }
+
+  /// Replaces all three, because old ones would be of another place.
+  void _setRegion(Region? region) {
+    _set('mystate', region?.state ?? '');
+    _set('mycountry', region?.country ?? '');
+    _set('mycounty', region?.county ?? '');
   }
 
   /// Fills in the QTH for a locator that was typed by hand.
   Future<void> _describe(GeoPoint point) async {
     final cities = await widget.controller.cities();
-    if (mounted) _set('myqth', cities.describe(point));
+    final regions = await widget.controller.regions();
+    if (!mounted) return;
+    _set('myqth', cities.describe(point));
+    // A square of four characters is larger than most counties.
+    final locator = _fields['myloc']!.text.trim();
+    if (locator.length >= 6) _setRegion(regions.at(point));
   }
 
   String? _error(StationField field, String value) {

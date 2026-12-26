@@ -5,6 +5,7 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 class GeoPoint {
   const GeoPoint(this.latitude, this.longitude);
@@ -232,4 +233,74 @@ class Cities {
     final direction = compassPoint(bearing(city.position, p));
     return '${km}km $direction from ${city.name}';
   }
+}
+
+/// The country, state and county of a position. Unknown ones are empty.
+class Region {
+  const Region(this.country, this.state, this.county);
+  final String country, state, county;
+
+  /// Such as "Nisava, Central Serbia, Serbia".
+  String get description => [
+    for (final part in [county, state, country])
+      if (part.isNotEmpty) part,
+  ].join(', ');
+}
+
+/// Finds the [Region] of the nearest of many small places. Borders are not
+/// known, so close to one it can be the wrong side.
+class Regions {
+  /// Of assets/regions.txt and assets/places.bin; tools/make_regions.py
+  /// describes them.
+  Regions(String names, this._places) : _names = names.split('\n');
+
+  final List<String> _names;
+  final ByteData _places;
+
+  static const _size = 6;
+
+  /// Farther away than this is the sea, or nobody's land.
+  static const maxKm = 100.0;
+
+  int get length => _places.lengthInBytes ~/ _size;
+  double _latitude(int i) =>
+      _places.getInt16(i * _size, Endian.little) * 90 / 32767;
+  double _longitude(int i) =>
+      _places.getInt16(i * _size + 2, Endian.little) * 180 / 32767;
+
+  Region? at(GeoPoint p) {
+    // The first place that is not south of [p].
+    var low = 0, high = length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      _latitude(middle) < p.latitude ? low = middle + 1 : high = middle;
+    }
+    int? best;
+    var bestKm = maxKm;
+    // Returns false once the difference in latitude alone is too large.
+    bool compare(int i) {
+      final latitude = _latitude(i);
+      if ((latitude - p.latitude).abs() * _kmPerDegree > bestKm) return false;
+      final km = distanceKm(p, GeoPoint(latitude, _longitude(i)));
+      if (km < bestKm) {
+        best = i;
+        bestKm = km;
+      }
+      return true;
+    }
+
+    var south = low - 1, north = low;
+    var goSouth = true, goNorth = true;
+    while (goSouth || goNorth) {
+      goSouth = goSouth && south >= 0 && compare(south--);
+      goNorth = goNorth && north < length && compare(north++);
+    }
+    if (best == null) return null;
+    final line = _places.getUint16(best! * _size + 4, Endian.little);
+    final fields = _names[line].split('\t');
+    return Region(fields[0], fields[1], fields[2]);
+  }
+
+  /// A little less than on the smallest usual sphere, to miss nothing.
+  static const _kmPerDegree = 110.0;
 }

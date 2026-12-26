@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 - 2026-12-26
 
 - Received and sent pictures have a tab of their own instead of a line in the settings
 - The settings of RTTY custom are with the RTTY modes
 - No RSID before CW
+- A found position also fills in the country, state and county, without internet
 - Radio control through rigctld (Hamlib): frequency, mode and switching to transmit
 - Answer a received picture with it in a corner of your own, in SSTV, KG-STV and
   radiograms
