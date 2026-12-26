@@ -96,6 +96,10 @@ class Platform {
       _channel.invokeMethod('updateReception', text);
 
   /// Opens a web page in the browser; false if there is none.
+  /// The version name of this app, such as 1.0.5.
+  Future<String> appVersion() async =>
+      await _channel.invokeMethod<String>('appVersion') ?? '';
+
   Future<bool> openPage(String url) async =>
       await _channel.invokeMethod<bool>('openPage', url) ?? false;
 

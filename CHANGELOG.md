@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6 - 2026-12-26
+
+- Checks for a newer version on GitHub at each start; can be turned off in the
+  settings
+- The picture quality of KG-STV is with the mode instead of in the settings
+- A nicer card for supporting the developer, on Ko-fi or GitHub Sponsors
+
 ## 1.0.5 - 2026-12-26
 
 - ON AIR lights up red while transmitting; tap it to stop

@@ -26,6 +26,7 @@ import 'rig.dart';
 import 'station.dart';
 import 'storm.dart';
 import 'storm_job.dart';
+import 'updates.dart';
 import 'waterfall_colors.dart';
 import 'waterfall_image.dart';
 import 'weather.dart';
@@ -74,7 +75,9 @@ class Controller extends ChangeNotifier {
     WeatherService? weather,
     StormService? stormService,
     Rig? rig,
+    UpdateService? updates,
   }) : rig = rig ?? Rig(prefs),
+       _updates = updates ?? UpdateService(),
        _weather = weather ?? WeatherService(),
        _stormService = stormService ?? StormService() {
     for (final e in optionDefaults.entries) {
@@ -92,6 +95,37 @@ class Controller extends ChangeNotifier {
           ];
     clearQso();
     this.rig.addListener(_onRig);
+  }
+
+  final UpdateService _updates;
+
+  bool get checksForUpdates =>
+      hasUpdateCheck && (prefs.getBool('check_updates') ?? true);
+
+  void setCheckForUpdates(bool on) {
+    unawaited(prefs.setBool('check_updates', on));
+    update = null;
+    if (on) unawaited(_checkForUpdate());
+    notifyListeners();
+  }
+
+  /// A newer version than this one, until the user has seen it.
+  Version? update;
+  bool _updateChecked = false;
+
+  Future<void> _checkForUpdate() async {
+    _updateChecked = true;
+    final own = Version.parse(await platform.appVersion());
+    final latest = own == null ? null : await _updates.latest();
+    if (latest == null || !checksForUpdates || !_started) return;
+    if (latest.compareTo(own!) <= 0) return;
+    update = latest;
+    notifyListeners();
+  }
+
+  void dismissUpdate() {
+    update = null;
+    notifyListeners();
   }
 
   /// The radio, if rigctld controls it.
@@ -281,6 +315,7 @@ class Controller extends ChangeNotifier {
   Future<void> start() async {
     if (_started) return;
     _started = true;
+    if (checksForUpdates && !_updateChecked) unawaited(_checkForUpdate());
     if (storms.enabled) {
       unawaited(platform.watchStorms(on: true));
       _watchStorms();

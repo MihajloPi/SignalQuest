@@ -41,7 +41,7 @@ class ModePicker extends StatefulWidget {
   /// The text for a mode, if not its name.
   final String Function(Mode)? label;
 
-  /// Shows the settings of RTTY custom with the modes, if not null.
+  /// Shows the settings of RTTY custom and KG-STV with the modes, if not null.
   final Controller? controller;
 
   @override
@@ -129,9 +129,40 @@ class _ModePickerState extends State<ModePicker> {
         if (widget.controller case final controller?
             when group.value.any((m) => m.name == customRtty))
           _RttySettings(controller),
+        if (widget.controller case final controller? when group.key == 'KG-STV')
+          _KgStvSettings(controller),
       ],
     );
   }
+}
+
+class _KgStvSettings extends StatelessWidget {
+  const _KgStvSettings(this.controller);
+  final Controller controller;
+
+  static const _qualities = [
+    (7.0, 'Fine, slow'),
+    (10.0, 'Normal'),
+    (15.0, 'Coarse, fast'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Picture quality'),
+      trailing: DropdownButton<double>(
+        key: const Key('kgstv_scale'),
+        value: controller.options['kgstv_scale'],
+        items: [
+          for (final (value, label) in _qualities)
+            DropdownMenuItem(value: value, child: Text(label)),
+        ],
+        onChanged: (v) => controller.setOption('kgstv_scale', v!),
+      ),
+    ),
+  );
 }
 
 /// What [customRtty] uses.

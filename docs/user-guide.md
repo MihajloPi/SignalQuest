@@ -125,7 +125,8 @@ zoomed (12 Hz at 4×). Zoom in to pick one of two stations close together.
 
 ## Pictures
 
-Choose an SSTV or KG-STV mode. The screen has an **RX** and a **TX** side.
+Choose an SSTV or KG-STV mode. The screen has an **RX** and a **TX** side. The picture
+quality of KG-STV is below its modes in the mode menu.
 
 1. On the TX side take a photo, choose one from the gallery, or use a plain
    background.
@@ -255,6 +256,12 @@ the checks to save the battery. Watch the sky and disconnect the antennas early.
 - On some phones the app must be allowed to start by itself and to use the
   battery without limits.
 - The place is your locator in the settings, not the position of the phone.
+
+## Updates
+
+At each start the app asks GitHub for the newest version, and shows a bar if there is
+one. **Open** leads to its page with the changes and the APK. Turn this off with
+**Settings > Check for updates**.
 
 ## When nothing is decoded
 

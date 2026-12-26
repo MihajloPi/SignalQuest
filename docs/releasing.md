@@ -60,10 +60,16 @@ screen is off) and give a public address of `docs/privacy.md`.
 
 ## The support link
 
-The workflow builds with `--dart-define=SUPPORT_LINK=true`, which shows "Support
-the developer" at the end of the settings. Build without it for Google Play: apps
+The workflow builds with `--dart-define=SUPPORT_LINK=true`, which shows a
+card with Ko-fi and GitHub Sponsors at the end of the settings. Build without it for Google Play: apps
 with links to donation pages have been rejected there. The store texts must not
 mention the page either.
+
+## The update check
+
+At each start the app looks for the latest release on GitHub. Build with
+`--dart-define=UPDATE_CHECK=false` for Google Play and F-Droid, which install updates
+themselves.
 
 ## Before a release
 

@@ -106,6 +106,9 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                         result.success(null)
                     }
+                    "appVersion" -> result.success(
+                        packageManager.getPackageInfo(packageName, 0).versionName ?: "",
+                    )
                     "openPage" -> result.success(openPage(call.arguments as String))
                     "pickPicture" -> pickPicture(result)
                     "startReception" -> startReception(call.arguments as String, result)

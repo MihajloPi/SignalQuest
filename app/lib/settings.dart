@@ -14,6 +14,7 @@ import 'platform.dart';
 import 'rig_view.dart';
 import 'station_form.dart';
 import 'support.dart';
+import 'updates.dart';
 import 'waterfall_colors.dart';
 import 'weather_sheet.dart';
 
@@ -85,12 +86,6 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
-
-  static const _pictureQualities = [
-    (7.0, 'Fine, slow'),
-    (10.0, 'Normal'),
-    (15.0, 'Coarse, fast'),
-  ];
 
   bool _showKey = false;
 
@@ -266,17 +261,16 @@ class _SettingsPageState extends State<SettingsPage> {
             'Identify the mode at the start of each transmission, except CW',
             'rsid_tx',
           ),
-          ListTile(
-            title: const Text('KG-STV picture quality'),
-            trailing: DropdownButton<double>(
-              value: c.options['kgstv_scale'],
-              items: [
-                for (final (value, label) in _pictureQualities)
-                  DropdownMenuItem(value: value, child: Text(label)),
-              ],
-              onChanged: (v) => c.setOption('kgstv_scale', v!),
+          if (hasUpdateCheck)
+            SwitchListTile(
+              key: const Key('check_updates'),
+              title: const Text('Check for updates'),
+              subtitle: const Text(
+                'Asks GitHub for a newer version each time the app starts',
+              ),
+              value: c.checksForUpdates,
+              onChanged: c.setCheckForUpdates,
             ),
-          ),
           ListTile(
             leading: Image.asset('assets/brand/logo.png', width: 48),
             title: const Text('SignalQuest'),
@@ -294,14 +288,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'the terms of the GNU GPL, version 3 or later.',
             ),
           ),
-          if (supportUrl case final url?)
-            ListTile(
-              key: const Key('support'),
-              leading: const Icon(Icons.favorite_border),
-              title: const Text('Support the developer'),
-              subtitle: const Text('Opens Ko-fi in the browser'),
-              onTap: () => _openSupport(url),
-            ),
+          if (hasSupportLinks) SupportCard(onOpen: _openSupport),
           const ListTile(
             title: Text(
               'City names: GeoNames.org, CC BY 4.0. Map: Natural Earth. SSTV: MMSSTV by Makoto '

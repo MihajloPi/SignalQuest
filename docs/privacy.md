@@ -16,6 +16,9 @@ logbook, pictures and files stay on the phone.
   you.
 - **Radio control**, only if you turn it on: commands for your radio go to the
   computer you entered, without encryption.
+- **Update check**, unless you turn it off in the settings: at each start the app
+  asks `api.github.com` for the newest version. GitHub sees your internet address,
+  but the app sends nothing about you. GitHub's own privacy policy applies.
 - **Sharing and exporting**, when you do it.
 
 Android's own backup, if it is on, may include the app's data (station, logbook,
@@ -32,7 +35,7 @@ Wi-Fi, depending on your phone's location settings.
 | Location (precise and approximate) | Finding your locator, only when you open the position page or ask for your position in the station form |
 | Notifications, vibration | Showing background reception, received pictures and thunderstorm warnings |
 | Foreground service, wake lock | Background reception, only when turned on |
-| Internet, network state | Weather, radio control |
+| Internet, network state | Weather, radio control, update check |
 | Start after a restart | Thunderstorm warning, only when turned on |
 
 The camera and gallery are opened through Android's own apps, so the app sees

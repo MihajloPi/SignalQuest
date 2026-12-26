@@ -98,3 +98,9 @@ name is free to use as a trademark has not been checked.
 
 fldigi, MMSSTV and KG-STV are named only to say where the code and modes come
 from.
+
+## Portrait
+
+`app/assets/brand/developer.jpg` and the picture of it in `docs/images/support.png` show
+the developer. They are not under the GPL: do not use the portrait for anything else, and
+replace it in a changed version of the app.

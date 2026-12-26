@@ -17,6 +17,7 @@ import 'package:signalquest/licenses.dart';
 import 'package:signalquest/logbook.dart';
 import 'package:signalquest/station.dart';
 import 'package:signalquest/storm.dart';
+import 'package:signalquest/updates.dart';
 import 'package:signalquest/weather.dart';
 import 'package:signalquest/weather_sheet.dart';
 import 'package:signalquest/positioning.dart';
@@ -177,7 +178,20 @@ class FakeEngine implements Engine {
   }
 }
 
+class FakeUpdates extends UpdateService {
+  FakeUpdates(this.version);
+  final Version? version;
+  int checks = 0;
+  @override
+  Future<Version?> latest() async {
+    checks++;
+    return version;
+  }
+}
+
 class FakePlatform extends Platform {
+  @override
+  Future<String> appVersion() async => '1.0.9';
   final pages = <String>[];
   @override
   Future<bool> openPage(String url) async {
@@ -319,12 +333,14 @@ void main() {
   late File logFile;
   late FakePositioning positioning;
   late FakeWeather weather;
+  late FakeUpdates updates;
 
   Future<void> launch(
     WidgetTester tester, {
     Map<String, Object> prefs = const {'setup_skipped': true},
     bool microphone = true,
     Rig Function(SharedPreferences prefs)? rig,
+    Version? latest,
   }) async {
     tester.view.physicalSize = const Size(1220, 2712);
     tester.view.devicePixelRatio = 2.8;
@@ -345,6 +361,7 @@ void main() {
       positioning: positioning = FakePositioning(),
       weather: weather = FakeWeather(),
       stormService: storms = FakeStorms(),
+      updates: updates = FakeUpdates(latest),
       rig: rig?.call(await SharedPreferences.getInstance()),
     );
     await tester.pumpWidget(SignalQuestApp(controller: controller));
@@ -356,6 +373,62 @@ void main() {
     controller.stop();
     await tester.pump();
   }
+
+  test('versions are compared as numbers', () {
+    Version v(String s) => Version.parse(s)!;
+    expect(v('v1.0.10').compareTo(v('1.0.9')), 1);
+    expect(v('1.2.0').compareTo(v('1.10.0')), -1);
+    expect(v('2.0.0').compareTo(v('1.9.9')), 1);
+    expect(v('1.0.5').compareTo(v('v1.0.5')), 0);
+    for (final s in ['', '1.0', 'v1.0.5-beta', 'v1.0.5/../x', 'nightly']) {
+      expect(Version.parse(s), isNull);
+    }
+    expect('${UpdateService.parse('{"tag_name": "v1.0.6"}')}', '1.0.6');
+    for (final s in ['', '[]', '{}', '{"tag_name": 5}', '<html>']) {
+      expect(UpdateService.parse(s), isNull);
+    }
+  });
+
+  testWidgets('a newer version is offered once per start', (tester) async {
+    await launch(tester, latest: const Version(1, 0, 10));
+    await tester.pump();
+    expect(find.text('Version 1.0.10 is available'), findsOne);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    expect(platform.pages, [
+      'https://github.com/MihajloPi/SignalQuest/releases/tag/v1.0.10',
+    ]);
+    expect(find.textContaining('is available'), findsNothing);
+    expect(updates.checks, 1);
+    await finish(tester);
+  });
+
+  testWidgets('the update check can be turned off', (tester) async {
+    await launch(
+      tester,
+      prefs: {'setup_skipped': true, 'check_updates': false},
+      latest: const Version(9, 0, 0),
+    );
+    await tester.pump();
+    expect(updates.checks, 0);
+    controller.setCheckForUpdates(true);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Version 9.0.0 is available'), findsOne);
+    controller.setCheckForUpdates(false);
+    await tester.pump();
+    expect(find.textContaining('is available'), findsNothing);
+    expect(controller.prefs.getBool('check_updates'), isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('the installed version is not offered', (tester) async {
+    await launch(tester, latest: const Version(1, 0, 9));
+    await tester.pump();
+    expect(updates.checks, 1);
+    expect(find.textContaining('is available'), findsNothing);
+    await finish(tester);
+  });
 
   test('level meter is logarithmic', () {
     expect(levelBar(0), 0);
@@ -2307,6 +2380,33 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the picture quality is among the KG-STV modes', (tester) async {
+    await launch(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ModePicker(
+            modes: const [
+              Mode(4, 'THOR 16', 'THOR'),
+              Mode(5, 'KG-STV MSK', 'KG-STV'),
+              Mode(6, 'KG-STV 4L-FSK', 'KG-STV'),
+            ],
+            current: 5,
+            controller: controller,
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('kgstv_scale')));
+    await settle(tester);
+    await tester.tap(find.text('Fine, slow').last);
+    await settle(tester);
+    expect(engine.calls, contains('kgstv_scale 7.0'));
+    expect(find.text('Fine, slow'), findsOne);
+    await finish(tester);
+  });
+
   testWidgets('a new installation has the standard look', (tester) async {
     await launch(tester);
     expect(controller.prefs.getString('look'), isNull);
@@ -2506,7 +2606,14 @@ void main() {
     final link = find.byKey(const Key('support'));
     if (const bool.fromEnvironment('SUPPORT_LINK')) {
       await tester.tap(link);
-      expect(platform.pages, ['https://ko-fi.com/mihajlopi']);
+      final sponsor = find.byKey(const Key('sponsor'));
+      await tester.ensureVisible(sponsor);
+      await tester.pumpAndSettle();
+      await tester.tap(sponsor);
+      expect(platform.pages, [
+        'https://ko-fi.com/mihajlopi',
+        'https://github.com/sponsors/MihajloPi',
+      ]);
     } else {
       expect(link, findsNothing);
     }

@@ -20,6 +20,7 @@ import 'picture_view.dart';
 import 'radiogram_page.dart';
 import 'rig_view.dart';
 import 'settings.dart';
+import 'updates.dart';
 import 'waterfall.dart';
 import 'weather_sheet.dart';
 import 'weather.dart';
@@ -288,6 +289,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
               _Meters(controller: c),
               if (_warning case final w?) _warningBar(w),
+              if (c.update case final v?) _updateBar(v),
               RigBar(rig: c.rig),
               StormBar(controller: c),
               if (_fileStatus case (final text, final progress)?)
@@ -434,6 +436,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (c.transmitting && !c.status.outputOk) return 'No audio output';
     if (c.rigError.isNotEmpty) return c.rigError;
     return null;
+  }
+
+  Widget _updateBar(Version version) {
+    final scheme = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Version $version is available',
+                style: TextStyle(color: scheme.onSecondaryContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                if (await c.platform.openPage(version.page)) c.dismissUpdate();
+              },
+              child: const Text('Open'),
+            ),
+            IconButton(
+              tooltip: 'Not now',
+              icon: Icon(Icons.close, color: scheme.onSecondaryContainer),
+              onPressed: c.dismissUpdate,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _warningBar(String text) {
