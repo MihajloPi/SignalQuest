@@ -1519,10 +1519,19 @@ class Controller extends ChangeNotifier {
   late final _weatherCache = WeatherCache(prefs);
 
   /// The picture for a kind of weather. Each is downloaded only once.
-  Future<Uint8List?> weatherIcon(String code) async {
-    final file = File('${logbook.file.parent.path}/weather/$code.png');
+  Future<Uint8List?> weatherIcon(String code) =>
+      _weatherPicture(code, () => _weather.icon(code));
+
+  /// OpenWeather's logo, also downloaded only once.
+  Future<Uint8List?> weatherLogo() => _weatherPicture('logo', _weather.logo);
+
+  Future<Uint8List?> _weatherPicture(
+    String name,
+    Future<Uint8List?> Function() download,
+  ) async {
+    final file = File('${logbook.file.parent.path}/weather/$name.png');
     if (file.existsSync()) return file.readAsBytesSync();
-    final png = await _weather.icon(code);
+    final png = await download();
     if (png != null) {
       file.parent.createSync(recursive: true);
       file.writeAsBytesSync(png);

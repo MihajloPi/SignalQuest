@@ -1,0 +1,11 @@
+The SignalQuest name and logo identify the app published by MihajloPi. The logo
+was made with Google Gemini. Its copyright, as far as there is one, is under the
+GNU GPL, version 3 or later, like the app.
+
+As section 7(e) of the GPL allows, no rights under trademark law are granted for
+the name and the logo. You may pass on unchanged copies of the app with them.
+Give a changed version another name and logo.
+
+The portrait of the developer is Copyright (C) MihajloPi and not under the GPL.
+You may pass it on unchanged as part of unchanged copies of SignalQuest. Leave it
+out of changed versions, and do not use it for anything else.

@@ -94,4 +94,7 @@ SignalQuest is free software under the
 absolutely no warranty. It contains work under other licences: see
 [docs/licensing.md](docs/licensing.md).
 
+The licence does not cover the use of the SignalQuest name and logo for changed
+versions: see [name and logo](docs/licensing.md#name-and-logo).
+
 SignalQuest is not made or endorsed by the authors of fldigi, MMSSTV or KG-STV.

@@ -249,21 +249,75 @@ class _WeatherSheetState extends State<_WeatherSheet> {
                   ),
                 ),
               const SizedBox(height: 8),
-              Text(
-                [
-                  if (time != null)
-                    'Measured at ${TimeOfDay.fromDateTime(time).format(context)}',
-                  'Weather data provided by OpenWeather, openweathermap.org',
-                ].join('. '),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
+              if (time != null)
+                Text(
+                  'Measured at ${TimeOfDay.fromDateTime(time).format(context)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              _Credit(controller: widget.controller),
             ],
           ],
         ),
       ),
     );
   }
+}
+
+/// Names OpenWeather with its logo and a link, as its terms ask for.
+class _Credit extends StatefulWidget {
+  const _Credit({required this.controller});
+  final Controller controller;
+
+  @override
+  State<_Credit> createState() => _CreditState();
+}
+
+class _CreditState extends State<_Credit> {
+  static const _page = 'https://openweathermap.org';
+
+  late final _logo = widget.controller.weatherLogo();
+
+  Future<void> _open() async {
+    if (await widget.controller.platform.openPage(_page) || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('No browser was found for $_page')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    key: const Key('weather credit'),
+    onPressed: _open,
+    child: Column(
+      children: [
+        FutureBuilder(
+          future: _logo,
+          builder: (_, snapshot) => switch (snapshot.data) {
+            // The logo is white, so it needs a dark background.
+            final png? => Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.blueGrey.shade900,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Image.memory(
+                png,
+                height: 36,
+                semanticLabel: 'OpenWeather',
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+            null => const SizedBox.shrink(),
+          },
+        ),
+        const Text(
+          'Weather data provided by OpenWeather\nopenweathermap.org',
+          textAlign: TextAlign.center,
+        ),
+      ],
+    ),
+  );
 }
 
 class _WeatherIcon extends StatefulWidget {

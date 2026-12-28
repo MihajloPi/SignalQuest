@@ -344,6 +344,9 @@ class FakeWeather extends WeatherService {
     return null;
   }
 
+  @override
+  Future<Uint8List?> logo() async => null;
+
   WeatherException? error;
   @override
   Future<WeatherReport> fetch(GeoPoint point, String apiKey) async {
@@ -480,7 +483,10 @@ void main() {
     });
     expect(
       packages,
-      containsAll(['fldigi', 'MMSSTV', 'Open KG-STV', 'tiniconv', 'GeoNames']),
+      containsAll([
+        ...['fldigi', 'MMSSTV', 'Open KG-STV', 'tiniconv', 'GeoNames'],
+        ...['AndroidX', 'Kotlin', 'Okio', 'Protocol Buffers'],
+      ]),
     );
   });
 
@@ -1008,17 +1014,17 @@ void main() {
   });
 
   test('locators and nearest cities', () {
-    const nis = GeoPoint(43.32, 21.90);
-    expect(maidenhead(nis), 'KN03wh');
+    const vienna = GeoPoint(48.19, 16.37);
+    expect(maidenhead(vienna), 'JN88ee');
     expect(maidenhead(const GeoPoint(-90, -180)), 'AA00aa');
     expect(maidenhead(const GeoPoint(90, 180)), 'RR99xx');
-    final back = parseMaidenhead('kn03WH')!;
-    expect(distanceKm(back, nis), lessThan(5));
+    final back = parseMaidenhead('jn88EE')!;
+    expect(distanceKm(back, vienna), lessThan(5));
     expect(parseMaidenhead('KN0'), isNull);
     expect(parseMaidenhead('ZZ00'), isNull);
 
     final cities = Cities.parse(File('assets/cities.tsv').readAsStringSync());
-    expect(cities.describe(nis), matches(RegExp(r'Nis$')));
+    expect(cities.describe(vienna), matches(RegExp(r'Vienna$')));
     // 0.0954 degrees south and 0.1311 degrees east: 15 km away.
     expect(
       cities.describe(const GeoPoint(43.2246, 22.0311)),
@@ -1100,12 +1106,12 @@ void main() {
       return expandMacro(style.apply(template, values), values).text;
     }
 
-    expect(send(QthStyle.both, 'Nis', 'KN03wh'), 'QTH Nis\nLoc KN03wh\nk');
-    expect(send(QthStyle.name, 'Nis', 'KN03wh'), 'QTH Nis\nk');
-    expect(send(QthStyle.locator, 'Nis', 'KN03wh'), 'QTH KN03wh\nk');
+    expect(send(QthStyle.both, 'Nis', 'JN88ee'), 'QTH Nis\nLoc JN88ee\nk');
+    expect(send(QthStyle.name, 'Nis', 'JN88ee'), 'QTH Nis\nk');
+    expect(send(QthStyle.locator, 'Nis', 'JN88ee'), 'QTH JN88ee\nk');
     expect(send(QthStyle.locator, 'Nis', ''), 'QTH Nis\nk');
     expect(send(QthStyle.name, '', ''), 'k');
-    final values = {'<MYLOC>': 'KN03wh'};
+    final values = {'<MYLOC>': 'JN88ee'};
     expect(QthStyle.name.apply('Loc <MYLOC>', values), 'Loc <MYLOC>');
   });
 
@@ -1157,7 +1163,7 @@ void main() {
       tester,
       prefs: {
         'setup_skipped': true,
-        'myloc': 'KN03wh',
+        'myloc': 'JN88ee',
         'weather_key': '0a' * 16,
       },
     );
@@ -1222,7 +1228,7 @@ void main() {
   testWidgets('shows the weather with the nearest city', (tester) async {
     await launch(tester);
     controller
-      ..setStation('myloc', 'KN03wh')
+      ..setStation('myloc', 'JN88ee')
       ..setWeatherKey('0a' * 16);
     await tester.runAsync(controller.cities);
     await tester.tap(find.byTooltip('Settings'));
@@ -1245,7 +1251,12 @@ void main() {
     expect(find.byIcon(Icons.bedtime), findsOne);
     expect(find.text('4 m/s NW'), findsOne);
     final place = tester.widget<Text>(find.byKey(const Key('weather place')));
-    expect(place.data, contains('Nis'));
+    expect(place.data, contains('Vienna'));
+    final credit = find.byKey(const Key('weather credit'));
+    await tester.ensureVisible(credit);
+    await tester.tap(credit);
+    await settle(tester);
+    expect(platform.pages, ['https://openweathermap.org']);
     await finish(tester);
   });
 
@@ -1438,7 +1449,7 @@ void main() {
     await tap();
     expect(find.textContaining('Fill in your locator'), findsOne);
     controller
-      ..setStation('myloc', 'KN03wh')
+      ..setStation('myloc', 'JN88ee')
       ..setStation('myqth', 'Nis');
     await tap();
     expect(find.textContaining('API key'), findsOne);
@@ -1483,8 +1494,8 @@ void main() {
       ..add({
         'type': 'fix',
         'source': 'network',
-        'latitude': 43.32,
-        'longitude': 21.9,
+        'latitude': 48.19,
+        'longitude': 16.37,
         'accuracy': 800.0,
         'time': 0,
       })
@@ -1503,7 +1514,7 @@ void main() {
       })
       ..add({'type': 'heading', 'degrees': 90.0});
     await settle(tester);
-    expect(find.text('KN03wh'), findsOne);
+    expect(find.text('JN88ee'), findsOne);
     await tester.tap(find.text('Sky'));
     await settle(tester);
     expect(find.byKey(const Key('sky')), findsOne);
@@ -1525,18 +1536,18 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await settle(tester);
-    expect(find.text('Nisava, Central Serbia, Serbia'), findsOne);
+    expect(find.text('Wien Stadt, Vienna, Austria'), findsOne);
     controller.setStation('mycounty', 'Elsewhere');
     await tester.tap(find.text('Use'));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await settle(tester);
-    expect(controller.station['myloc'], 'KN03wh');
-    expect(controller.station['myqth'], endsWith('Nis'));
-    expect(controller.station['mycountry'], 'Serbia');
-    expect(controller.station['mystate'], 'Central Serbia');
-    expect(controller.station['mycounty'], 'Nisava');
+    expect(controller.station['myloc'], 'JN88ee');
+    expect(controller.station['myqth'], endsWith('Vienna'));
+    expect(controller.station['mycountry'], 'Austria');
+    expect(controller.station['mystate'], 'Vienna');
+    expect(controller.station['mycounty'], 'Wien Stadt');
     await finish(tester);
   });
 
@@ -2373,14 +2384,14 @@ void main() {
 
   test('locators are found in received text', () {
     expect(findLocator('UR 599 LOC JO62QM RR73'), 'JO62qm');
-    expect(findLocator('loc kn03xh', own: 'KN03wh'), isNull);
+    expect(findLocator('loc jn88fe', own: 'JN88ee'), isNull);
     expect(findLocator('CQ de Q1TEST'), isNull);
   });
 
   testWidgets('the map shows both ways to the other station', (tester) async {
     await launch(
       tester,
-      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myloc': 'KN03wh'},
+      prefs: {'setup_skipped': true, 'mycall': 'YT1GS', 'myloc': 'JN88ee'},
     );
     controller.setQso('CALL', 'Q1TEST');
     engine.text.add(const TextRun(TextKind.rx, 'my loc is QF56od k'));

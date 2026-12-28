@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 - 2026-12-28
+
+- The licence page also lists the Android libraries, and the terms for the name and
+  logo
+- The weather page shows the logo of OpenWeather and opens its website
+
 ## 1.1.0 - 2026-12-26
 
 - APT: a preamble before the picture tells the receiver whether it is in colour, how wide

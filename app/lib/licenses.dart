@@ -20,6 +20,9 @@ const _licenses = {
   'pffft': ['PFFFT'],
   'libjpeg-turbo': ['libjpeg-turbo'],
   'llvm-libcxx': ['LLVM libc++'],
+  'Apache-2.0': ['AndroidX', 'Guava', 'JSpecify', 'Kotlin', 'Okio', 'ReLinker'],
+  'protobuf': ['Protocol Buffers'],
+  'brand': ['SignalQuest name and logo'],
   'data': ['GeoNames', 'Natural Earth', 'OpenWeatherMap', 'SDR++ color maps'],
 };
 

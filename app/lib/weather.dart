@@ -188,10 +188,18 @@ class WeatherService {
   /// OpenWeatherMap's picture for the icon [code]; null if there is none.
   Future<Uint8List?> icon(String code) async {
     if (!RegExp(r'^\d\d[dn]$').hasMatch(code)) return null;
+    return _picture('/img/wn/$code@2x.png');
+  }
+
+  /// OpenWeather's white logo, which its terms ask for; null if there is none.
+  Future<Uint8List?> logo() =>
+      _picture('/payload/api/media/file/logo_white.png');
+
+  Future<Uint8List?> _picture(String path) async {
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client.getUrl(
-        Uri.https('openweathermap.org', '/img/wn/$code@2x.png'),
+        Uri.https('openweathermap.org', path),
       );
       final response = await request.close().timeout(_timeout);
       if (response.statusCode != HttpStatus.ok) return null;

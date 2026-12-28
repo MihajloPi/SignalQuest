@@ -31,16 +31,21 @@ also give them the source code of that version under the same licence.
 | [cpu_features](https://github.com/google/cpu_features), Google | part of `libvolk.so` | Apache-2.0, some files BSD | [text](../app/assets/licenses/cpu_features.txt) |
 | [Mako](https://www.makotemplates.org) 1.4.3 and MarkupSafe 3.0.4 | used while building VOLK, not in the app | MIT, BSD-3-Clause | |
 | LLVM libc++ (Android NDK) | linked into the native library | Apache-2.0 with LLVM exception | [text](../app/assets/licenses/llvm-libcxx.txt) |
-| Flutter, its Dart packages, AndroidX | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
+| Flutter and its Dart packages | linked into the app | BSD-3-Clause, Apache-2.0, MIT and others | "Licences" page in the app |
+| AndroidX, Kotlin, Guava, Okio, ReLinker, JSpecify | linked into the app | Apache-2.0 | [text](../app/assets/licenses/Apache-2.0.txt) |
+| Protocol Buffers, Google | part of AndroidX DataStore | BSD-3-Clause | [text](../app/assets/licenses/protobuf.txt) |
 | [GeoNames](https://www.geonames.org) cities and regions | `app/assets/cities.tsv`, `places.bin`, `regions.txt` | CC BY 4.0 | [notice](../app/assets/licenses/data.txt) |
-| Waterfall color maps of [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus), Alexandre Rouma; made by Youssef Touil, Paul PD0SWL, Ryzerth, csete, B.I.D.S., Yaroslav Andrianov and Google AI, as each file says | `app/assets/waterfall/`, unchanged data files; no code of SDR++ is used | GPL-3.0 | [notice](../app/assets/licenses/data.txt), [GPL-3.0](../app/assets/licenses/GPL-3.0.txt) |
+| Waterfall color maps of [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus), Alexandre Rouma; made by Youssef Touil, Paul PD0SWL, Ryzerth, csete, B.I.D.S., Yaroslav Andrianov and Google AI, as each file says | `app/assets/waterfall/`, unchanged data files; no code of SDR++ is used | GPL-3.0-only: SDR++ does not say "or later" | [notice](../app/assets/licenses/data.txt), [GPL-3.0](../app/assets/licenses/GPL-3.0.txt) |
 | [Earth from Meteosat-12](https://commons.wikimedia.org/wiki/File:Meteosat-12-fci-march-equinox-2025-noon.jpg), EUMETSAT | Screenshots in `docs/images/`, not in the app | Free use with attribution | Named in [screenshots.md](screenshots.md#credits) |
 | [Earth from DSCOVR](https://commons.wikimedia.org/wiki/File:Africa_and_Europe_from_a_Million_Miles_Away.png), NASA, and [aurora](https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg), United States Air Force | Screenshots in `docs/images/`, not in the app | Public domain | Named in [screenshots.md](screenshots.md#credits) |
 | Texts of Wikipedia | The same screenshots | CC BY-SA 4.0 | Named in [screenshots.md](screenshots.md#credits) |
-| Photos of a [spring garden](https://creativecommons.org/licenses/by/2.0/) by Anita Martinz, of the Eiffel Tower by Benh Lieu Song and of [Hopetoun Falls](https://creativecommons.org/licenses/by-sa/3.0/) by Diliff | Screenshots in `docs/images/` and videos in `docs/video/`, not in the app | CC BY 2.0, public domain, CC BY-SA 3.0 | Named in [screenshots.md](screenshots.md#credits) |
+| Photos of a [spring garden](https://commons.wikimedia.org/wiki/File:Colorful_spring_garden.jpg) by Anita Martinz, of the [Eiffel Tower](https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg) by Benh Lieu Song and of [Hopetoun Falls](https://commons.wikimedia.org/wiki/File:Hopetoun_falls.jpg) by Diliff | Screenshots in `docs/images/` and videos in `docs/video/`, not in the app | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), public domain, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Named in [screenshots.md](screenshots.md#credits) |
 | Roboto font, Google | Titles in the videos in `docs/video/`, not in the app | Apache-2.0 | |
-| Music of the video `signalquest-1.1.0.mp4` | Calculated by `tools/make_music.py`, without recordings of others | GPL-3.0-or-later, as SignalQuest | |
+| Music of the videos in `docs/video/` | Calculated by programs written for SignalQuest, the one of 1.1.0 by `tools/make_music.py`, without recordings of others | GPL-3.0-or-later, as SignalQuest | |
 | [Natural Earth](https://www.naturalearthdata.com) map | `app/assets/world.txt` | public domain | [notice](../app/assets/licenses/data.txt) |
+
+The color maps of SDR++ are under version 3 of the GPL only, so the app with them can
+be passed on under version 3. Without them, the rest allows later versions too.
 
 tiniconv allows only version 2 of the GNU *Library* GPL, but section 3 of that
 licence lets anybody use it under any later version of the ordinary GPL, so it
@@ -70,7 +75,7 @@ Ideas, but no code, came from [apt-encoder](https://github.com/tom2238/apt-encod
 | Statement that fldigi and MMSSTV were changed, and when | GPL and LGPL | Below |
 | Naming GeoNames, its licence and the changes | CC BY 4.0 | In the app and here |
 | Not including OpenWeather's icons: no clear licence was found, so the app downloads them | Copyright | Kept on the phone only |
-| Naming OpenWeather where its data is used | OpenWeather's terms (ODbL) | In the app; check the terms of your plan |
+| Naming OpenWeather with a link and its logo where its data is used | OpenWeather's terms (ODbL) | On the weather page; the logo is downloaded. Check the terms of your plan |
 
 If you give away a changed version, you have the same duties, even if your repository
 is private. Publishing in a store does not change them, and no extra terms may
@@ -99,15 +104,24 @@ Made in December 2026 for SignalQuest:
 
 ## Name and logo
 
-The SignalQuest name and logo were supplied by the owner of this project. The GPL
-covers copyright and gives no right to use a name as a trademark. Whether the
-name is free to use as a trademark has not been checked.
+The SignalQuest name and logo identify the app that MihajloPi publishes. The logo was
+made with Google Gemini. Its copyright, as far as there is one, is under the GPL,
+version 3 or later, like the app.
 
-fldigi, MMSSTV and KG-STV are named only to say where the code and modes come
-from.
+The GPL covers copyright only. As its section 7(e) allows, no rights under trademark
+law are granted for the name and the logo:
+
+- You may pass on unchanged copies of the app with its name and logo.
+- You may say that your work is based on SignalQuest or works with it.
+- Give a changed version another name, logo and application ID, and do not suggest that
+  MihajloPi made or endorses it. A fork for sending changes back may keep them.
+
+The name is not registered as a trademark. fldigi, MMSSTV and KG-STV are named only to
+say where the code and modes come from.
 
 ## Portrait
 
-`app/assets/brand/developer.jpg` and the picture of it in `docs/images/support.png` show
-the developer. They are not under the GPL: do not use the portrait for anything else, and
-replace it in a changed version of the app.
+`app/assets/brand/developer.jpg`, also visible in `docs/images/support.png`, shows the
+developer. It is Copyright (C) MihajloPi and not under the GPL. You may pass it on
+unchanged as part of unchanged copies of SignalQuest. Leave it out of changed versions,
+and do not use it for anything else.
